@@ -29,7 +29,11 @@ public class CurrentAdministratorGuard implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request,HttpServletResponse response,Object handler) {
-        if(!administrative(request))return true;
+        if(administrative(request))requireCurrentAdministrator(request);
+        return true;
+    }
+
+    private void requireCurrentAdministrator(HttpServletRequest request) {
         var authentication=SecurityContextHolder.getContext().getAuthentication();
         if(authentication==null || !(authentication.getPrincipal() instanceof Long))denied();
         long userId=(Long)authentication.getPrincipal();
@@ -42,7 +46,6 @@ public class CurrentAdministratorGuard implements HandlerInterceptor {
             boolean administrator=false;
             for(JsonNode role:user.get("roles"))if("ADMINISTRADOR".equals(role.asText()) || "ADMIN".equals(role.asText()))administrator=true;
             if(!administrator)denied();
-            return true;
         }catch(RestClientResponseException ex){
             if(ex.getStatusCode().is4xxClientError())denied();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No es posible verificar los permisos actuales.");

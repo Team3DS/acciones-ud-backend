@@ -65,31 +65,28 @@ public class ProtectedReservationsConfiguration
                   jakarta.servlet.http.HttpServletRequest request,
                   jakarta.servlet.http.HttpServletResponse response,
                   Object handler) {
-                Object route =
-                    request.getAttribute(
-                        org.springframework.web.servlet.HandlerMapping
-                            .BEST_MATCHING_PATTERN_ATTRIBUTE);
-                if (!"POST".equals(request.getMethod())
-                    || route == null
-                    || !(route.toString().endsWith("/confirm")
-                        || route.toString().endsWith("/release"))) return true;
-                Object variables =
-                    request.getAttribute(
-                        org.springframework.web.servlet.HandlerMapping
-                            .URI_TEMPLATE_VARIABLES_ATTRIBUTE);
-                if (!(variables instanceof java.util.Map<?, ?> ids) || ids.get("id") == null)
-                  throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-                var protectedRows =
-                    jdbc.queryForList(
-                        "SELECT user_id FROM reserva_protegida WHERE reserva_id=?",
-                        Long.parseLong(ids.get("id").toString()));
-                if (protectedRows.isEmpty()) return true;
-                requireCoordinator(
-                    request.getHeader("Authorization"),
-                    protectedRows.getFirst().get("user_id").toString());
+                validateReservationMutation(request);
                 return true;
               }
             })
         .addPathPatterns("/api/v1/funds/reservations/**");
+  }
+
+  private void validateReservationMutation(jakarta.servlet.http.HttpServletRequest request) {
+    Object route = request.getAttribute(
+        org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+    if (!"POST".equals(request.getMethod())
+        || route == null
+        || !(route.toString().endsWith("/confirm") || route.toString().endsWith("/release"))) return;
+    Object variables = request.getAttribute(
+        org.springframework.web.servlet.HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+    if (!(variables instanceof java.util.Map<?, ?> ids) || ids.get("id") == null)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    var protectedRows = jdbc.queryForList(
+        "SELECT user_id FROM reserva_protegida WHERE reserva_id=?",
+        Long.parseLong(ids.get("id").toString()));
+    if (protectedRows.isEmpty()) return;
+    requireCoordinator(request.getHeader("Authorization"),
+        protectedRows.getFirst().get("user_id").toString());
   }
 }

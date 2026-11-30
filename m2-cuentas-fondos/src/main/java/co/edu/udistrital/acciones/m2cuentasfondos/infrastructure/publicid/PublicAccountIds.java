@@ -1,20 +1,24 @@
 package co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.publicid;
 
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import co.edu.udistrital.acciones.m2cuentasfondos.application.exception.RecursoNoEncontradoException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /** Public identifiers never replace the ledger's primary or foreign keys. */
 @Repository
 public class PublicAccountIds {
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate namedJdbc;
 
-    public PublicAccountIds(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public PublicAccountIds(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+        this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+    }
 
     public String accountId(long userId) {
         return jdbc.query("SELECT public_id FROM cuenta WHERE user_id=?",
@@ -36,10 +40,9 @@ public class PublicAccountIds {
 
     public Map<Long,String> movementIds(Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
-        String parameters = String.join(",", Collections.nCopies(ids.size(), "?"));
         Map<Long,String> result = new HashMap<>();
-        jdbc.query("SELECT id,public_id FROM movimiento WHERE id IN (" + parameters + ")",
-                row -> { result.put(row.getLong(1), row.getObject(2, UUID.class).toString()); }, ids.toArray());
+        namedJdbc.query("SELECT id,public_id FROM movimiento WHERE id IN (:ids)", Map.of("ids", ids),
+                row -> { result.put(row.getLong(1), row.getObject(2, UUID.class).toString()); });
         return Map.copyOf(result);
     }
 

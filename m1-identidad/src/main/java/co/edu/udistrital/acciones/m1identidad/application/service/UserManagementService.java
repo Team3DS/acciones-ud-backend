@@ -73,10 +73,16 @@ public class UserManagementService {
         int safeSize = Math.clamp(size, 1, 100);
         if (safePage > 100000) throw new IllegalArgumentException("Página inválida");
         String pattern = "%" + (query == null ? "" : query.strip()) + "%";
-        String filter = " where correo ilike ? or nombres ilike ? or apellidos ilike ?";
-        var content = sql.queryForList("select id,correo,nombres,apellidos,nivel_inversionista as \"nivelInversionista\",estado_usuario as \"estadoUsuario\",creado_en as \"creadoEn\" from usuario"
-                + filter + " order by id limit ? offset ?", pattern, pattern, pattern, safeSize, safePage * safeSize);
-        Long total = sql.queryForObject("select count(*) from usuario" + filter, Long.class, pattern, pattern, pattern);
+        var content = sql.queryForList("""
+                select id,correo,nombres,apellidos,nivel_inversionista as "nivelInversionista",
+                    estado_usuario as "estadoUsuario",creado_en as "creadoEn" from usuario
+                where correo ilike ? or nombres ilike ? or apellidos ilike ?
+                order by id limit ? offset ?
+                """, pattern, pattern, pattern, safeSize, safePage * safeSize);
+        Long total = sql.queryForObject("""
+                select count(*) from usuario
+                where correo ilike ? or nombres ilike ? or apellidos ilike ?
+                """, Long.class, pattern, pattern, pattern);
         return Map.of("content", content, "page", safePage, "size", safeSize,
                 "totalElements", total == null ? 0 : total, "totalPages", total == null ? 0 : (total + safeSize - 1) / safeSize);
     }
@@ -108,10 +114,13 @@ public class UserManagementService {
     @Transactional(readOnly = true)
     public Map<String, Object> statistics(OffsetDateTime from, OffsetDateTime to) {
         if (from != null && to != null && !from.isBefore(to)) throw new IllegalArgumentException("Periodo inválido");
-        String filter = " where (?::timestamptz is null or creado_en>=?) and (?::timestamptz is null or creado_en<?)";
         var result = new LinkedHashMap<String, Object>();
         result.put("registeredUsers", sql.queryForObject("select count(*) from usuario", Long.class));
-        result.put("registeredInPeriod", sql.queryForObject("select count(*) from usuario" + filter, Long.class, from, from, to, to));
+        result.put("registeredInPeriod", sql.queryForObject("""
+                select count(*) from usuario
+                where (?::timestamptz is null or creado_en>=?)
+                    and (?::timestamptz is null or creado_en<?)
+                """, Long.class, from, from, to, to));
         result.put("activeUsers", sql.queryForObject("select count(*) from usuario where estado_usuario='ACTIVO'", Long.class));
         result.put("byLevel", sql.queryForList("select nivel_inversionista as level,count(*) as count from usuario group by nivel_inversionista order by nivel_inversionista"));
         result.put("definition", "activeUsers counts ACTIVO account state");
