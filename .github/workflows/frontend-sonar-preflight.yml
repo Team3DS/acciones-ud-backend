@@ -29,6 +29,14 @@ jobs:
           persist-credentials: false
           path: frontend-source
 
+      - name: Verify the upstream pull request base
+        working-directory: frontend-source
+        shell: bash
+        run: |
+          git fetch --no-tags https://github.com/Team3DS/acciones-ud-frontend.git main
+          test "$(git rev-parse FETCH_HEAD)" = "f1a0772212e3b60c1e20f31cc218c03cc37e427c"
+          git update-ref refs/remotes/origin/main FETCH_HEAD
+
       - name: Set up Node 22 for the reviewed coverage command
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -88,7 +96,9 @@ jobs:
           args: >
             -Dsonar.organization=team3ds
             -Dsonar.projectKey=Team3DS_acciones-ud-frontend
-            -Dsonar.branch.name=review/vm-sync-20261130
+            -Dsonar.pullrequest.key=8
+            -Dsonar.pullrequest.branch=review/vm-sync-20261130
+            -Dsonar.pullrequest.base=main
             -Dsonar.scm.revision=fd2cb312739bfe3956070e4ae25d3f8f2af2b459
             -Dproject.settings=${{ github.workspace }}/frontend-source/.sonarcloud.properties
             -Dsonar.sources=.
