@@ -1,5 +1,9 @@
 # M3 Catálogo de mercados
 
+Vigencia al 30 de noviembre de 2026: M3 forma parte de la entrega publicada y de la sincronizacion actual del backend. Para sus restricciones temporales, permisos vigentes y contratos actuales, consultar [Estado publicado](../docs/estado-publicado.md). Las referencias de esta ficha a `feat/m3-catalogo-mercados` y a ausencia de commit, push o despliegue conservan el corte inicial del 13 de noviembre y no describen el estado actual.
+
+## Registro historico de la entrega inicial
+
 Entregable de Jamyson para revisión del equipo. Incluye consulta del catálogo, edición administrativa, autenticación JWT, idempotencia y eventos. La ampliación respecto de la primera versión de solo lectura fue solicitada expresamente por Jamyson el 13 de noviembre de 2026 para incorporar el alcance de la wiki.
 
 La rama local es `feat/m3-catalogo-mercados`, creada desde `main` en `ea53c0292e3f846517567eb903169c8e14fd85a0`. No se ha hecho commit, push, PR ni despliegue. La subida será manual y el PR deberá permanecer abierto hasta recibir revisión y aprobación.

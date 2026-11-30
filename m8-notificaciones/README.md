@@ -1,5 +1,9 @@
 # M8 Notificaciones y Alertas
 
+Vigencia al 30 de noviembre de 2026: el comportamiento publicado incluye los contratos M1/M11, reportes diario y mensual, hilos de orden y referencias publicas UUID. Consultar [Estado publicado](../docs/estado-publicado.md). Esta ficha conserva la entrega inicial: sus referencias a `feat/m8`, a un PR propio y a contratos de origen aun pendientes son historicas. Los defaults locales desactivados no indican el valor efectivo de los schedulers en la VM.
+
+## Registro historico de la entrega inicial
+
 Servicio Spring Boot/Java 21, puerto 8088, base propia `avisos_db`. Implementa RF-48, RF-49, RF-53, RF-54, RF-55, RF-60 y la coordinación de RF-68. La base es el SAD revisado y `07_avisos_db.sql` del 30 de octubre; la wiki se usa como referencia de flujos, conservando los nombres, restricciones y condiciones del modelo SQL.
 
 ## Comportamiento

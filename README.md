@@ -4,7 +4,7 @@ Acciones UD es la plataforma académica de inversión de Soltech, desarrollada p
 
 El backend contiene once microservicios de negocio y un gateway. La entrega publicada el 29 de noviembre de 2026 incorpora perfiles, reportes, administración, separación de roles, revisión de importes en el servidor e identificadores públicos UUIDv7. La versión Maven continúa siendo `0.0.1-SNAPSHOT`.
 
-La referencia de arquitectura y contratos de esta edición es [Estado publicado](docs/estado-publicado.md). Los enlaces a la wiki se identifican allí como diseño histórico del 16 de noviembre de 2026.
+La referencia de arquitectura y contratos de esta edición es [Estado publicado](docs/estado-publicado.md). La wiki conserva diseño histórico de arquitectura del 7 de noviembre y contratos del 16 de noviembre de 2026.
 
 ## Servicios y datos
 
@@ -69,7 +69,7 @@ docker compose ps
 
 En PowerShell, copiar el ejemplo con `Copy-Item .env.example .env`. Las credenciales de ejemplo deben sustituirse. Configurar `JWT_SECRET` común a emisores/validadores, `CIFRADO_KEY` y `M8_MAIL_KEY`; las claves AES son independientes, de 32 bytes codificados Base64. No regenerarlas en cada arranque: se necesitan para leer contenido ya cifrado.
 
-La configuración local publica puertos para desarrollo. M1 conserva su modelo ORM sin Flyway: el Compose base permite `M1_DDL_AUTO=update`, mientras `application.yml` declara `validate`. Una instalación nueva y una base existente requieren revisión distinta; no modificar ese valor indiscriminadamente en producción. El script manual de unicidad del documento valida duplicados antes de crear el índice.
+El Compose base incluye los once servicios y publica puertos del host en el rango 7000. El gateway se consulta en `http://127.0.0.1:7005/api/v1`; su puerto dentro de Docker es 8080. Para usar el proxy Vite desde el host, definir `API_PROXY_TARGET=http://127.0.0.1:7005` en el entorno de desarrollo del frontend. M1 conserva su modelo ORM sin Flyway: el Compose base permite `M1_DDL_AUTO=update`, mientras `application.yml` declara `validate`. Una instalación nueva y una base existente requieren revisión distinta; no modificar ese valor indiscriminadamente en producción. El script manual de unicidad del documento valida duplicados antes de crear el índice.
 
 Las migraciones versionadas están en `src/main/resources/db/migration` por servicio. Las migraciones UUID son aditivas y preservan PK/FK y valores financieros. La reversión de una imagen conserva columnas y referencias públicas; no restaura automáticamente la base viva.
 

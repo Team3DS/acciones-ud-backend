@@ -2,7 +2,7 @@
 
 Revisión del 30 de noviembre de 2026, zona America/Bogota. Este documento describe el código sincronizado desde la VM y los contratos de la entrega publicada el 29 de noviembre. El README, este estado y las fuentes de la rama son la referencia para revisar la implementación actual.
 
-La [wiki de contratos](https://github.com/Team3DS/acciones-ud-backend/wiki/Contratos-REST-y-Eventos) y la [arquitectura de la wiki](https://github.com/Team3DS/acciones-ud-backend/wiki/Arquitectura-General) conservan diseño histórico del 16 de noviembre de 2026. Sus ocho servicios y sus rutas con identificadores numéricos no describen los contratos públicos de esta entrega. La wiki no se modifica directamente: las correcciones quedan revisables en este PR.
+La [wiki de contratos](https://github.com/Team3DS/acciones-ud-backend/wiki/Contratos-REST-y-Eventos), del 16 de noviembre de 2026, y la [arquitectura de la wiki](https://github.com/Team3DS/acciones-ud-backend/wiki/Arquitectura-General), del 7 de noviembre, conservan diseño histórico. Sus ocho servicios y sus rutas con identificadores numéricos no describen los contratos públicos de esta entrega. La wiki no se modifica directamente: las correcciones quedan revisables en este PR.
 
 ## Arquitectura vigente
 
