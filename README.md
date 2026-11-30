@@ -81,6 +81,7 @@ El frontend usa `/api/v1`; su proxy de desarrollo apunta al gateway. Las variabl
 mvn -B verify -DskipTests=false -DfailIfNoTests=false
 mvn -B -pl m3-catalogo-mercados,m8-notificaciones -am -Pintegration,quality verify \
   -Dm3.test.rabbit=true -Dm3.excluded-groups=
+mvn -B -pl m5-ordenes-ejecucion -Pintegration-test verify
 ```
 
 Las pruebas usan PostgreSQL/RabbitMQ y proveedores aislados. En Docker Desktop de esta estación los Testcontainers existentes usan `DOCKER_API_VERSION=1.44`. No apuntar pruebas a las bases, broker ni credenciales de producción.
