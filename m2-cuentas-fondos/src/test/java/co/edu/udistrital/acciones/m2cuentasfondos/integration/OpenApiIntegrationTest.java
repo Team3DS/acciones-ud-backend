@@ -18,7 +18,7 @@ class OpenApiIntegrationTest extends AbstractIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Test
-    void exponeLasOchoRutasConElEsquemaBearer() throws Exception {
+    void exponeLasRutasPublicasYDeCoordinacionConElEsquemaBearer() throws Exception {
         ResponseEntity<String> respuesta = rest.getForEntity("/v3/api-docs", String.class);
 
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -28,8 +28,10 @@ class OpenApiIntegrationTest extends AbstractIntegrationTest {
         raiz.get("paths").fieldNames().forEachRemaining(rutas::add);
 
         assertThat(rutas).containsExactlyInAnyOrder(
-                "/api/v1/accounts/{userId}/balance",
-                "/api/v1/accounts/{userId}/movements",
+                "/api/v1/accounts/me/balance",
+                "/api/v1/accounts/me/movements",
+                "/api/v1/accounts/{accountId}/balance",
+                "/api/v1/accounts/{accountId}/movements",
                 "/api/v1/funds/deposits",
                 "/api/v1/funds/withdrawals",
                 "/api/v1/funds/reservations",

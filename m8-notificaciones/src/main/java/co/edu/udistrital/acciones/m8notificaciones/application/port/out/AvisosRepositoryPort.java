@@ -5,6 +5,7 @@ import co.edu.udistrital.acciones.m8notificaciones.domain.Canal;
 import co.edu.udistrital.acciones.m8notificaciones.domain.CondicionPrecio;
 import co.edu.udistrital.acciones.m8notificaciones.domain.EntregaCorreo;
 import co.edu.udistrital.acciones.m8notificaciones.domain.EventoAviso;
+import co.edu.udistrital.acciones.m8notificaciones.domain.HiloCorreoOrden;
 import co.edu.udistrital.acciones.m8notificaciones.domain.Notificacion;
 import co.edu.udistrital.acciones.m8notificaciones.domain.Preferencia;
 import co.edu.udistrital.acciones.m8notificaciones.domain.TipoAviso;
@@ -81,6 +82,16 @@ public interface AvisosRepositoryPort {
     Optional<EntregaCorreo> bloquearCorreo();
 
     void fijarContenidoCorreo(UUID id, String encryptedContent);
+
+    void fijarHiloCorreo(UUID id, String inReplyTo);
+
+    HiloCorreoOrden bloquearHiloOrden(long userId, long orderId, UUID deliveryId);
+
+    void fijarProveedorHilo(UUID rootDeliveryId, String providerId);
+
+    void fijarMessageIdHilo(UUID rootDeliveryId, String messageId);
+
+    void posponerCorreo(UUID id, Instant nextAttempt);
 
     void correoEnviado(UUID id, String providerId);
 

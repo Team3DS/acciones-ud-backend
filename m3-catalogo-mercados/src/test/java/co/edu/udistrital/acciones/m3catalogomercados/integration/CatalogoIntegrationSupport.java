@@ -26,6 +26,9 @@ import org.testcontainers.containers.PostgreSQLContainer;
 abstract class CatalogoIntegrationSupport {
     private static PostgreSQLContainer<?> postgres;
     private static org.testcontainers.containers.RabbitMQContainer rabbit;
+    private static com.sun.net.httpserver.HttpServer identityServer;
+    static final java.util.concurrent.atomic.AtomicReference<String> identityBody=new java.util.concurrent.atomic.AtomicReference<>();
+    static final java.util.concurrent.atomic.AtomicInteger identityStatus=new java.util.concurrent.atomic.AtomicInteger(200);
     @Autowired MockMvc mvc;
     @Autowired org.springframework.web.context.WebApplicationContext context;
 
@@ -44,6 +47,8 @@ abstract class CatalogoIntegrationSupport {
 
     @BeforeEach
     void authenticate() {
+        identityBody.set("{\"id\":99,\"estadoUsuario\":\"ACTIVO\",\"roles\":[\"INVERSIONISTA\",\"ADMINISTRADOR\"]}");
+        identityStatus.set(200);
         mvc =
                 org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(
                                 context)
@@ -70,6 +75,17 @@ abstract class CatalogoIntegrationSupport {
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
+        if(identityServer==null){
+            try{
+                identityServer=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+                identityServer.createContext("/api/v1/users/me",exchange->{
+                    byte[] bytes=identityBody.get().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type","application/json");
+                    exchange.sendResponseHeaders(identityStatus.get(),bytes.length);exchange.getResponseBody().write(bytes);exchange.close();
+                });identityServer.start();
+            }catch(java.io.IOException ex){throw new IllegalStateException("No fue posible iniciar el simulador local M1.",ex);}
+        }
+        registry.add("app.identity-url",()->"http://127.0.0.1:"+identityServer.getAddress().getPort());
         if (Boolean.getBoolean("m3.test.rabbit")) {
             if (rabbit == null) {
                 rabbit =

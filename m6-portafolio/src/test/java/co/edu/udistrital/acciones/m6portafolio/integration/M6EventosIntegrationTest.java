@@ -328,7 +328,7 @@ class M6EventosIntegrationTest extends AbstractIntegrationTest {
 
     private static HttpHeaders cabeceras(long userId, String claveIdempotencia) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(TokenTestFactory.token(userId, "INVERSIONISTA"));
+        headers.setBearerAuth(TokenTestFactory.coordinador(userId));
         headers.setContentType(MediaType.APPLICATION_JSON);
         if (claveIdempotencia != null) {
             headers.set("Idempotency-Key", claveIdempotencia);

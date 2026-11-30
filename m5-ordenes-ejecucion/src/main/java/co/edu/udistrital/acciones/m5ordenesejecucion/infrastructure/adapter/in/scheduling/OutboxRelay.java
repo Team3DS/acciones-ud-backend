@@ -3,6 +3,7 @@ package co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.adapter.in.
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.OutboxEventoRepositoryPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.OutboxEvento;
 import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.config.RabbitConfig;
+import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.MessageProperties;
@@ -22,13 +23,15 @@ public class OutboxRelay {
     private final OutboxEventoRepositoryPort outboxRepository;
     private final RabbitTemplate rabbitTemplate;
     private final int lote;
+    private final PublicOrderIds publicIds;
 
     public OutboxRelay(OutboxEventoRepositoryPort outboxRepository,
                        RabbitTemplate rabbitTemplate,
-                       @Value("${app.outbox.lote:50}") int lote) {
+                       @Value("${app.outbox.lote:50}") int lote, PublicOrderIds publicIds) {
         this.outboxRepository = outboxRepository;
         this.rabbitTemplate = rabbitTemplate;
         this.lote = lote;
+        this.publicIds = publicIds;
     }
 
     @Scheduled(fixedDelayString = "${app.outbox.intervalo-ms:1000}")
@@ -43,7 +46,7 @@ public class OutboxRelay {
             String routingKey = resolverRoutingKey(evento.getTipoEvento());
             try {
                 rabbitTemplate.send(RabbitConfig.EXCHANGE, routingKey,
-                        org.springframework.amqp.core.MessageBuilder.withBody(evento.getCarga().getBytes())
+                        org.springframework.amqp.core.MessageBuilder.withBody(publicIds.event(evento.getCarga()))
                                 .setContentType(MessageProperties.CONTENT_TYPE_JSON)
                                 .setMessageId(evento.getId().toString())
                                 .build());

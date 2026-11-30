@@ -79,4 +79,19 @@ class RabbitMfaNotificationAdapterTest {
         assertEquals(true, code.isTextual(), "M8 exige que code sea texto");
         assertEquals("000123", code.asText());
     }
+
+    @Test
+    void registrationUsesWelcomeVerificationEventWithTheSameOtpPayload() throws Exception {
+        adapter.registroSolicitado(19L, "new@example.test", "000456", NOW.plusSeconds(300));
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
+        verify(rabbitTemplate).send(eq(RabbitConfig.EVENTS_EXCHANGE),
+                eq("m1.registro.verificacion.solicitada"), captor.capture());
+
+        JsonNode event = mapper.readTree(captor.getValue().getBody());
+        assertEquals("m1.registro.verificacion.solicitada", event.path("eventType").asText());
+        assertEquals(19L, event.path("payload").path("userId").asLong());
+        assertEquals("new@example.test", event.path("payload").path("email").asText());
+        assertEquals("000456", event.path("payload").path("code").asText());
+        assertEquals(NOW.plusSeconds(300).toString(), event.path("payload").path("expiresAt").asText());
+    }
 }

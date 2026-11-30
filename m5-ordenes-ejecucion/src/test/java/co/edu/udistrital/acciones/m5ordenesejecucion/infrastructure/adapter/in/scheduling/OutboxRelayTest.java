@@ -1,5 +1,7 @@
 package co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.adapter.in.scheduling;
 
+import co.edu.udistrital.acciones.m5ordenesejecucion.testing.PublicOrderIdsFixture;
+
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.OutboxEventoRepositoryPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.OutboxEvento;
 import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.config.RabbitConfig;
@@ -31,7 +33,7 @@ class OutboxRelayTest {
 
     @BeforeEach
     void setUp() {
-        relay = new OutboxRelay(outboxRepository, rabbitTemplate, 50);
+        relay = new OutboxRelay(outboxRepository, rabbitTemplate, 50, PublicOrderIdsFixture.aliases());
     }
 
     @Test

@@ -11,7 +11,6 @@ import co.edu.udistrital.acciones.m8notificaciones.infrastructure.security.Cifra
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.util.HtmlUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -108,7 +107,7 @@ public class NotificacionesService {
         if (mail) {
             encolar(
                     entregaId(event, user),
-                    new Correo(user, email, title, "<p>" + HtmlUtils.htmlEscape(message) + "</p>"),
+                    new Correo(user, email, title, PlantillaAutenticacion.aviso(title, message)),
                     notification,
                     reportId,
                     clock.instant().plus(Duration.ofHours(23)));

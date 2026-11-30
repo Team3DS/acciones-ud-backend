@@ -13,19 +13,24 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-import reactor.core.publisher.Mono;
-
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Component
 public class AlpacaMarketDataAdapter implements AlpacaMarketDataPort {
+
+    private static final int PAGE_SIZE = 10000;
+    private static final int MAX_BARS = 50000;
 
     private final WebClient webClient;
     private final String apiKey;
@@ -40,7 +45,8 @@ public class AlpacaMarketDataAdapter implements AlpacaMarketDataPort {
                                    @Value("${app.alpaca.api-secret}") String apiSecret,
                                    @Value("${app.alpaca.data-feed}") String dataFeed,
                                    @Value("${app.alpaca.timeout-seconds:5}") long timeoutSeconds) {
-        this.webClient = builder.baseUrl(baseUrl).build();
+        this.webClient = builder.baseUrl(baseUrl)
+                .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(8 * 1024 * 1024)).build();
         this.apiKey = apiKey;
         this.apiSecret = apiSecret;
         this.dataFeed = dataFeed;
@@ -51,45 +57,35 @@ public class AlpacaMarketDataAdapter implements AlpacaMarketDataPort {
     @CircuitBreaker(name = "alpaca", fallbackMethod = "obtenerCotizacionFallback")
     @Retry(name = "alpaca")
     public Cotizacion obtenerCotizacion(String symbol) {
-        Map<String, Object> response = webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/v2/stocks/quotes/latest")
-                        .queryParam("symbols", symbol)
-                        .queryParam("feed", dataFeed)
-                        .build())
-                .header("APCA-API-KEY-ID", apiKey)
-                .header("APCA-API-SECRET-KEY", apiSecret)
-                .retrieve()
-                .bodyToMono(Map.class)
-                .onErrorMap(WebClientResponseException.class, ex -> new RuntimeException("Error Alpaca: " + ex.getResponseBodyAsString(), ex))
-                .timeout(timeout)
-                .block();
-
-        return parseQuote(response, symbol);
+        return parseSnapshot(obtenerSnapshots(List.of(symbol)), symbol);
     }
 
     @Override
     @CircuitBreaker(name = "alpaca", fallbackMethod = "obtenerCotizacionesFallback")
     @Retry(name = "alpaca")
     public List<Cotizacion> obtenerCotizaciones(List<String> symbols) {
-        String symbolsParam = String.join(",", symbols);
+        Map<String, Object> response = obtenerSnapshots(symbols);
+        return symbols.stream().map(symbol -> parseSnapshot(response, symbol)).toList();
+    }
+
+    private Map<String, Object> obtenerSnapshots(List<String> symbols) {
+        // /quotes/latest solo contiene bid/ask: no es el último precio negociado ni
+        // incluye OHLC, volumen o cierre anterior para calcular la variación diaria.
         Map<String, Object> response = webClient.get()
                 .uri(uriBuilder -> uriBuilder
-                        .path("/v2/stocks/quotes/latest")
-                        .queryParam("symbols", symbolsParam)
+                        .path("/v2/stocks/snapshots")
+                        .queryParam("symbols", String.join(",", symbols))
                         .queryParam("feed", dataFeed)
                         .build())
                 .header("APCA-API-KEY-ID", apiKey)
                 .header("APCA-API-SECRET-KEY", apiSecret)
                 .retrieve()
                 .bodyToMono(Map.class)
-                .onErrorMap(WebClientResponseException.class, ex -> new RuntimeException("Error Alpaca: " + ex.getResponseBodyAsString(), ex))
+                .onErrorMap(WebClientResponseException.class, ex -> new RuntimeException("Error Alpaca snapshot: HTTP " + ex.getStatusCode().value(), ex))
                 .timeout(timeout)
                 .block();
 
-        return symbols.stream()
-                .map(s -> parseQuote(response, s))
-                .toList();
+        return response;
     }
 
     @Override
@@ -100,67 +96,96 @@ public class AlpacaMarketDataAdapter implements AlpacaMarketDataPort {
         String start = formatAlpacaTime(from);
         String end = formatAlpacaTime(to);
 
-        Map<String, Object> response = webClient.get()
+        List<HistoricoCotizacion> result = new ArrayList<>();
+        Set<String> requestedPages = new HashSet<>();
+        String pageToken = null;
+        do {
+            String currentPage = pageToken;
+            Map<String, Object> response = webClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/v2/stocks/{symbol}/bars")
                         .queryParam("timeframe", timeframe)
                         .queryParam("start", start)
                         .queryParam("end", end)
                         .queryParam("feed", dataFeed)
-                        .queryParam("limit", 10000)
+                        .queryParam("limit", PAGE_SIZE)
+                        .queryParam("sort", "asc")
+                        .queryParamIfPresent("page_token", java.util.Optional.ofNullable(currentPage))
                         .build(symbol))
                 .header("APCA-API-KEY-ID", apiKey)
                 .header("APCA-API-SECRET-KEY", apiSecret)
                 .retrieve()
                 .bodyToMono(Map.class)
-                .onErrorMap(WebClientResponseException.class, ex -> new RuntimeException("Error Alpaca histórico: " + ex.getResponseBodyAsString(), ex))
+                .onErrorMap(WebClientResponseException.class, ex -> new RuntimeException("Error Alpaca histórico: HTTP " + ex.getStatusCode().value(), ex))
                 .timeout(timeout)
                 .block();
 
-        return parseBars(response, symbol, intervalo);
+            result.addAll(parseBars(response, symbol, intervalo));
+            pageToken = response.get("next_page_token") instanceof String token && !token.isBlank() ? token : null;
+            if (result.size() > MAX_BARS || (result.size() == MAX_BARS && pageToken != null)) {
+                throw new IllegalArgumentException("El histórico supera 50.000 velas; selecciona un intervalo mayor o un rango menor");
+            }
+            if (pageToken != null && !requestedPages.add(pageToken)) {
+                throw new IllegalStateException("Alpaca repitió una página del histórico");
+            }
+            if (requestedPages.size() > 20) {
+                throw new IllegalStateException("Alpaca excedió el límite de páginas del histórico");
+            }
+        } while (pageToken != null);
+        return result.stream().sorted(Comparator.comparing(HistoricoCotizacion::getTimestamp)).toList();
     }
 
-    private Cotizacion parseQuote(Map<String, Object> response, String symbol) {
-        if (response == null || !response.containsKey("quotes")) {
-            throw new RuntimeException("Respuesta inválida de Alpaca para " + symbol);
+    private Cotizacion parseSnapshot(Map<String, Object> response, String symbol) {
+        Map<String, Object> snapshot = child(response, symbol);
+        Map<String, Object> trade = child(snapshot, "latestTrade");
+        Map<String, Object> quote = child(snapshot, "latestQuote");
+        Map<String, Object> daily = child(snapshot, "dailyBar");
+        Map<String, Object> previous = child(snapshot, "prevDailyBar");
+        BigDecimal price = positiveDecimal(trade.get("p"));
+        Object timestamp = trade.get("t");
+        if (price == null) {
+            price = positiveDecimal(daily.get("c"));
+            timestamp = daily.get("t");
         }
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> quotes = (Map<String, Object>) response.get("quotes");
-        Map<String, Object> quote = (Map<String, Object>) quotes.get(symbol);
-
-        if (quote == null) {
-            throw new RuntimeException("Cotización no encontrada para " + symbol);
+        if (price == null || timestamp == null) {
+            throw new IllegalStateException("Alpaca no devolvió un precio negociado para " + symbol);
         }
+        BigDecimal prevClose = positiveDecimal(previous.get("c"));
+        BigDecimal change = prevClose != null ? price.subtract(prevClose) : null;
+        BigDecimal changePct = prevClose != null
+                ? change.multiply(BigDecimal.valueOf(100)).divide(prevClose, 4, RoundingMode.HALF_UP) : null;
+        Long volume = daily.get("v") instanceof Number number ? number.longValue() : null;
+        return new Cotizacion(symbol, price, change, changePct, volume, Instant.parse(timestamp.toString()),
+                positiveDecimal(quote.get("bp")), positiveDecimal(quote.get("ap")),
+                decimal(daily.get("h")), decimal(daily.get("l")), decimal(daily.get("o")), prevClose,
+                null, null, "Alpaca · " + dataFeed.toUpperCase(java.util.Locale.ROOT));
+    }
 
-        BigDecimal price = new BigDecimal(quote.get("ap").toString());
-        BigDecimal bid = new BigDecimal(quote.get("bp").toString());
-        BigDecimal ask = new BigDecimal(quote.get("ap").toString());
-        BigDecimal high = quote.get("h") != null ? new BigDecimal(quote.get("h").toString()) : null;
-        BigDecimal low = quote.get("l") != null ? new BigDecimal(quote.get("l").toString()) : null;
-        BigDecimal open = quote.get("o") != null ? new BigDecimal(quote.get("o").toString()) : null;
-        BigDecimal prevClose = quote.get("pc") != null ? new BigDecimal(quote.get("pc").toString()) : null;
-        Long volume = quote.get("v") != null ? Long.valueOf(quote.get("v").toString()) : 0L;
-        Instant timestamp = Instant.parse(quote.get("t").toString());
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> child(Map<String, Object> parent, String name) {
+        return parent != null && parent.get(name) instanceof Map<?, ?> value ? (Map<String, Object>) value : Map.of();
+    }
 
-        BigDecimal change = prevClose != null ? price.subtract(prevClose) : BigDecimal.ZERO;
-        BigDecimal changePct = prevClose != null && prevClose.compareTo(BigDecimal.ZERO) != 0
-                ? change.divide(prevClose, 4, java.math.RoundingMode.HALF_UP).multiply(new BigDecimal("100"))
-                : BigDecimal.ZERO;
+    private BigDecimal decimal(Object value) {
+        return value == null ? null : new BigDecimal(value.toString());
+    }
 
-        BigDecimal spread = ask.subtract(bid);
-        BigDecimal marketCap = volume > 0 ? price.multiply(new BigDecimal(volume)) : null;
-
-        return new Cotizacion(symbol, price, change, changePct, volume, timestamp, bid, ask, high, low, open, prevClose, spread, marketCap);
+    private BigDecimal positiveDecimal(Object value) {
+        BigDecimal parsed = decimal(value);
+        return parsed != null && parsed.signum() > 0 ? parsed : null;
     }
 
     private List<HistoricoCotizacion> parseBars(Map<String, Object> response, String symbol, Intervalo intervalo) {
         if (response == null || !response.containsKey("bars")) {
-            return List.of();
+            throw new IllegalStateException("Respuesta de histórico inválida de Alpaca");
         }
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> bars = (List<Map<String, Object>>) response.get("bars");
+
+        if (bars == null) {
+            return List.of();
+        }
 
         return bars.stream()
                 .map(bar -> {
@@ -185,7 +210,7 @@ public class AlpacaMarketDataAdapter implements AlpacaMarketDataPort {
             case ONE_WEEK -> "1Week";
             case ONE_MONTH -> "1Month";
             case THREE_MONTH -> "3Month";
-            case ONE_YEAR -> "1Year";
+            case ONE_YEAR -> "12Month";
         };
     }
 
@@ -202,6 +227,9 @@ public class AlpacaMarketDataAdapter implements AlpacaMarketDataPort {
     }
 
     private List<HistoricoCotizacion> obtenerHistoricoFallback(String symbol, Instant from, Instant to, Intervalo intervalo, Exception ex) {
+        if (ex instanceof IllegalArgumentException invalidRequest) {
+            throw invalidRequest;
+        }
         throw new RuntimeException("Servicio Alpaca no disponible para histórico", ex);
     }
 }

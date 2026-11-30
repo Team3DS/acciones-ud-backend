@@ -70,6 +70,16 @@ public class InstrumentoController {
         return catalogo.instrumento(id);
     }
 
+    @GetMapping("/validate")
+    public Map<String, List<String>> validarPorConsulta(
+            @RequestParam List<String> symbols, @RequestParam(required = false) String market) {
+        List<String> validos = catalogo.validar(symbols, market).stream()
+                .filter(ValidacionInstrumento::valid)
+                .map(ValidacionInstrumento::symbol)
+                .toList();
+        return Map.of("validos", validos);
+    }
+
     @GetMapping("/{symbol}")
     public Instrumento detalle(
             @PathVariable String symbol, @RequestParam(required = false) String market) {

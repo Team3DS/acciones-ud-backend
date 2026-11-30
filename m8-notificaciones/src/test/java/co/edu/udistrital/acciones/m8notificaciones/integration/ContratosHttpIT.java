@@ -140,7 +140,7 @@ class ContratosHttpIT extends IntegrationSupport {
                         .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
         assertThatThrownBy(() -> services.premium(1)).isInstanceOf(AvisoException.class);
         stub(
-                "/internal/reports/monthly/[0-9]+",
+                "/internal/reports/users/[0-9]+/monthly",
                 "{\"grossProfit\":\"12\",\"commissions\":0.2,\"currency\":\"USD\"}");
         assertThatThrownBy(() -> services.resumen(1, YearMonth.of(2026, 10)))
                 .isInstanceOf(AvisoException.class);

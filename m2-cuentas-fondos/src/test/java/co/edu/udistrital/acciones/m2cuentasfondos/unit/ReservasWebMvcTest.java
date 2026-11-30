@@ -57,6 +57,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, WebConfig.class, RestAuthenticationEntryPoint.class,
         RestAccessDeniedHandler.class, ProblemDetailsWriter.class})
 class ReservasWebMvcTest {
+    @MockBean org.springframework.jdbc.core.JdbcTemplate protectedReservationJdbc;
+    @MockBean co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.security.JwtProperties protectedReservationJwt;
 
     private static final Instant AHORA = Instant.parse("2026-11-11T10:00:00Z");
 

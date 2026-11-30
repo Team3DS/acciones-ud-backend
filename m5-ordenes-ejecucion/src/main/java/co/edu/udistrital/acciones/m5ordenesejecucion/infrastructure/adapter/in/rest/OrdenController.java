@@ -7,11 +7,15 @@ import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.CrearOr
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.CrearOrdenUseCase.CrearOrdenCommand;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.*;
 import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.security.AuthenticatedUser;
+import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,15 +35,18 @@ public class OrdenController {
     private final ConsultarOrdenUseCase consultarOrdenUseCase;
     private final CancelarOrdenUseCase cancelarOrdenUseCase;
     private final ConfirmarEncolamientoUseCase confirmarEncolamientoUseCase;
+    private final PublicOrderIds publicIds;
 
-    public OrdenController(CrearOrdenUseCase crearOrdenUseCase,
-                           ConsultarOrdenUseCase consultarOrdenUseCase,
-                           CancelarOrdenUseCase cancelarOrdenUseCase,
-                           ConfirmarEncolamientoUseCase confirmarEncolamientoUseCase) {
+    public OrdenController(
+            CrearOrdenUseCase crearOrdenUseCase,
+            ConsultarOrdenUseCase consultarOrdenUseCase,
+            CancelarOrdenUseCase cancelarOrdenUseCase,
+            ConfirmarEncolamientoUseCase confirmarEncolamientoUseCase, PublicOrderIds publicIds) {
         this.crearOrdenUseCase = crearOrdenUseCase;
         this.consultarOrdenUseCase = consultarOrdenUseCase;
         this.cancelarOrdenUseCase = cancelarOrdenUseCase;
         this.confirmarEncolamientoUseCase = confirmarEncolamientoUseCase;
+        this.publicIds = publicIds;
     }
 
     @PostMapping
@@ -57,27 +64,31 @@ public class OrdenController {
 
         LadoOrden lado = LadoOrden.valueOf(request.lado().toUpperCase());
         TipoOrden tipo = TipoOrden.valueOf(request.tipo().toUpperCase());
-        VigenciaOrden vigencia = request.vigencia() != null
-                ? VigenciaOrden.valueOf(request.vigencia().toUpperCase())
-                : VigenciaOrden.DIA;
+        VigenciaOrden vigencia =
+                request.vigencia() != null
+                        ? VigenciaOrden.valueOf(request.vigencia().toUpperCase())
+                        : VigenciaOrden.DIA;
 
-        BigDecimal precioEstimado = request.precioEstimado() != null
-                ? request.precioEstimado()
-                : (request.precio() != null ? request.precio() : request.precioLimite());
+        BigDecimal precioEstimado =
+                request.precioEstimado() != null
+                        ? request.precioEstimado()
+                        : (request.precio() != null ? request.precio() : request.precioLimite());
 
-        CrearOrdenCommand comando = new CrearOrdenCommand(
-                usuario.userId(),
-                request.accionId() != null ? request.accionId() : 1L,
-                ticker,
-                tipo,
-                lado,
-                vigencia,
-                request.cantidad(),
-                request.precioLimite(),
-                request.precioActivacion(),
-                precioEstimado,
-                clientOrderId
-        );
+        CrearOrdenCommand comando =
+                new CrearOrdenCommand(
+                        usuario.userId(),
+                        request.accionId() != null ? request.accionId() : 1L,
+                        ticker,
+                        tipo,
+                        lado,
+                        vigencia,
+                        request.cantidad(),
+                        request.precioLimite(),
+                        request.precioActivacion(),
+                        precioEstimado,
+                        clientOrderId,
+                        request.authorizationChallengeId(),
+                        request.authorizationCode());
 
         Orden orden = crearOrdenUseCase.ejecutar(comando);
         return ResponseEntity.status(HttpStatus.CREATED).body(toDetalleResponse(orden));
@@ -86,9 +97,9 @@ public class OrdenController {
     @GetMapping("/{orderId}")
     @Operation(summary = "Obtener el detalle de una orden")
     public ResponseEntity<OrdenDetalleResponse> obtenerOrden(
-            @PathVariable Long orderId,
-            @AuthenticationPrincipal AuthenticatedUser usuario) {
-        Orden orden = consultarOrdenUseCase.buscarPorId(orderId);
+            @PathVariable String orderId, @AuthenticationPrincipal AuthenticatedUser usuario) {
+        long internalId = publicIds.ownedOrder(orderId, usuario.userId());
+        Orden orden = consultarOrdenUseCase.buscarPorId(internalId);
         if (!orden.getUsuarioId().equals(usuario.userId()) && !usuario.esAdministrador()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
@@ -101,47 +112,54 @@ public class OrdenController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String symbol,
             @AuthenticationPrincipal AuthenticatedUser usuario) {
-        EstadoOrden estado = status != null && !status.isBlank() ? EstadoOrden.valueOf(status.toUpperCase()) : null;
-        List<Orden> ordenes = consultarOrdenUseCase.buscarPorUsuario(usuario.userId(), estado, symbol);
-        List<OrdenDetalleResponse> response = ordenes.stream().map(this::toDetalleResponse).toList();
+        EstadoOrden estado =
+                status != null && !status.isBlank()
+                        ? EstadoOrden.valueOf(status.toUpperCase())
+                        : null;
+        List<Orden> ordenes =
+                consultarOrdenUseCase.buscarPorUsuario(usuario.userId(), estado, symbol);
+        List<OrdenDetalleResponse> response =
+                ordenes.stream().map(this::toDetalleResponse).toList();
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{orderId}/cancel")
     @Operation(summary = "Cancelar una orden")
     public ResponseEntity<Void> cancelarOrden(
-            @PathVariable Long orderId,
+            @PathVariable String orderId,
             @RequestParam(required = false) String motivo,
             @AuthenticationPrincipal AuthenticatedUser usuario) {
-        cancelarOrdenUseCase.ejecutar(orderId, usuario.userId(), motivo);
+        cancelarOrdenUseCase.ejecutar(publicIds.ownedOrder(orderId, usuario.userId()), usuario.userId(), motivo);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{orderId}/confirm-queue")
-    @Operation(summary = "Confirmar explícitamente el encolamiento de una orden creada fuera de horario")
+    @Operation(
+            summary =
+                    "Confirmar explícitamente el encolamiento de una orden creada fuera de horario")
     public ResponseEntity<OrdenDetalleResponse> confirmarEncolamiento(
-            @PathVariable Long orderId,
-            @AuthenticationPrincipal AuthenticatedUser usuario) {
-        Orden orden = confirmarEncolamientoUseCase.ejecutar(orderId, usuario.userId());
+            @PathVariable String orderId, @AuthenticationPrincipal AuthenticatedUser usuario) {
+        Orden orden = confirmarEncolamientoUseCase.ejecutar(publicIds.ownedOrder(orderId, usuario.userId()), usuario.userId());
         return ResponseEntity.ok(toDetalleResponse(orden));
     }
 
     @GetMapping("/{orderId}/fills")
     @Operation(summary = "Consultar los fills/ejecuciones de una orden")
-    public ResponseEntity<List<EjecucionOrden>> consultarFills(
-            @PathVariable Long orderId,
-            @AuthenticationPrincipal AuthenticatedUser usuario) {
-        Orden orden = consultarOrdenUseCase.buscarPorId(orderId);
+    public ResponseEntity<List<PublicOrderIds.PublicFill>> consultarFills(
+            @PathVariable String orderId, @AuthenticationPrincipal AuthenticatedUser usuario) {
+        long internalId = publicIds.ownedOrder(orderId, usuario.userId());
+        Orden orden = consultarOrdenUseCase.buscarPorId(internalId);
         if (!orden.getUsuarioId().equals(usuario.userId()) && !usuario.esAdministrador()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return ResponseEntity.ok(consultarOrdenUseCase.buscarFillsPorOrden(orderId));
+        return ResponseEntity.ok(consultarOrdenUseCase.buscarFillsPorOrden(internalId).stream().map(publicIds::fill).toList());
     }
 
     private UUID resolverClientOrderId(String idempotencyKeyBody, String idempotencyKeyHeader) {
-        String key = (idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank())
-                ? idempotencyKeyHeader
-                : idempotencyKeyBody;
+        String key =
+                (idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank())
+                        ? idempotencyKeyHeader
+                        : idempotencyKeyBody;
         if (key != null && !key.isBlank()) {
             try {
                 return UUID.fromString(key);
@@ -158,9 +176,7 @@ public class OrdenController {
         int remanente = Math.max(0, o.getCantidad() - ejecutada);
 
         return new OrdenDetalleResponse(
-                o.getId(),
-                o.getUsuarioId(),
-                o.getAccionId(),
+                publicIds.order(o.getId()),
                 o.getTicker(),
                 o.getLadoOrden().name(),
                 o.getTipoOrden().name(),
@@ -174,13 +190,8 @@ public class OrdenController {
                 o.getPrecioEstimado(),
                 o.getRequiereEncolamiento(),
                 o.getConfirmadoEncolamientoEn(),
-                o.getClientOrderId() != null ? o.getClientOrderId().toString() : null,
-                o.getBrokerOrderId(),
-                o.getReservaFondosId(),
-                o.getReservaPosicionId(),
                 o.getCreadaEn(),
-                o.getActualizadaEn()
-        );
+                o.getActualizadaEn(),o.getExpiraEn());
     }
 
     public record CrearOrdenRequest(
@@ -195,13 +206,47 @@ public class OrdenController {
             BigDecimal precioLimite,
             BigDecimal precioActivacion,
             BigDecimal precioEstimado,
-            String idempotencyKey
-    ) {}
+            String idempotencyKey,
+            UUID authorizationChallengeId,
+            String authorizationCode) {
+        public CrearOrdenRequest(
+                String ticker,
+                String simbolo,
+                Long accionId,
+                String lado,
+                String tipo,
+                String vigencia,
+                Integer cantidad,
+                BigDecimal precio,
+                BigDecimal precioLimite,
+                BigDecimal precioActivacion,
+                BigDecimal precioEstimado,
+                String idempotencyKey) {
+            this(
+                    ticker,
+                    simbolo,
+                    accionId,
+                    lado,
+                    tipo,
+                    vigencia,
+                    cantidad,
+                    precio,
+                    precioLimite,
+                    precioActivacion,
+                    precioEstimado,
+                    idempotencyKey,
+                    null,
+                    null);
+        }
+
+        @Override
+        public String toString() {
+            return "CrearOrdenRequest[contenido protegido]";
+        }
+    }
 
     public record OrdenDetalleResponse(
-            Long id,
-            Long usuarioId,
-            Long accionId,
+            UUID id,
             String symbol,
             String side,
             String type,
@@ -215,11 +260,6 @@ public class OrdenController {
             BigDecimal estimatedPrice,
             Boolean requiresQueuing,
             Instant confirmedQueuingAt,
-            String clientOrderId,
-            String brokerOrderId,
-            Long reservationFundsId,
-            Long reservationPositionId,
             Instant createdAt,
-            Instant updatedAt
-    ) {}
+            Instant updatedAt,Instant expiresAt) {}
 }

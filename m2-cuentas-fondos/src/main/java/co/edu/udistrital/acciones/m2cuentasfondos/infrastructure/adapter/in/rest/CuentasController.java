@@ -9,6 +9,9 @@ import co.edu.udistrital.acciones.m2cuentasfondos.application.usecase.ListarMovi
 import co.edu.udistrital.acciones.m2cuentasfondos.domain.TipoMovimiento;
 import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.config.OpenApiConfig;
 import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.security.AuthenticatedUser;
+import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.publicid.PublicAccountIds;
+import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.adapter.in.rest.PublicAccountResponses.Balance;
+import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.adapter.in.rest.PublicAccountResponses.Movement;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -41,10 +44,13 @@ public class CuentasController {
 
     private final ConsultarSaldoUseCase consultarSaldo;
     private final ListarMovimientosUseCase listarMovimientos;
+    private final PublicAccountIds identifiers;
 
-    public CuentasController(ConsultarSaldoUseCase consultarSaldo, ListarMovimientosUseCase listarMovimientos) {
+    public CuentasController(ConsultarSaldoUseCase consultarSaldo, ListarMovimientosUseCase listarMovimientos,
+                             PublicAccountIds identifiers) {
         this.consultarSaldo = consultarSaldo;
         this.listarMovimientos = listarMovimientos;
+        this.identifiers = identifiers;
     }
 
     @Operation(summary = "Consulta el saldo de una cuenta",
@@ -58,10 +64,12 @@ public class CuentasController {
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
     })
-    @GetMapping("/{userId}/balance")
-    public SaldoResponse saldo(@PathVariable Long userId,
+    @GetMapping({"/{accountId}/balance", "/me/balance"})
+    public Balance saldo(@PathVariable(required = false) String accountId,
                                @AuthenticationPrincipal AuthenticatedUser usuario) {
-        return consultarSaldo.ejecutar(userId, new Actor(usuario.userId(), usuario.esAdministrador()));
+        long userId = accountId == null ? usuario.userId() : identifiers.ownedAccount(accountId, usuario.userId());
+        SaldoResponse balance = consultarSaldo.ejecutar(userId, new Actor(usuario.userId(), false));
+        return new Balance(identifiers.accountId(userId), balance.available(), balance.reserved(), balance.total(), balance.currency());
     }
 
     @Operation(summary = "Lista los movimientos de una cuenta",
@@ -80,9 +88,9 @@ public class CuentasController {
                     content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
     })
-    @GetMapping("/{userId}/movements")
-    public Page<MovimientoResponse> movimientos(
-            @PathVariable Long userId,
+    @GetMapping({"/{accountId}/movements", "/me/movements"})
+    public Page<Movement> movimientos(
+            @PathVariable(required = false) String accountId,
             @RequestParam(name = "filter[tipo]", required = false) TipoMovimiento tipo,
             @RequestParam(name = "filter[desde]", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant desde,
@@ -90,7 +98,17 @@ public class CuentasController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant hasta,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
             @AuthenticationPrincipal AuthenticatedUser usuario) {
-        return listarMovimientos.ejecutar(userId, new FiltroMovimientos(tipo, desde, hasta), pageable,
-                new Actor(usuario.userId(), usuario.esAdministrador()));
+        long userId = accountId == null ? usuario.userId() : identifiers.ownedAccount(accountId, usuario.userId());
+        Page<MovimientoResponse> result = listarMovimientos.ejecutar(userId,
+                new FiltroMovimientos(tipo, desde, hasta), pageable, new Actor(usuario.userId(), false));
+        var publicIds = identifiers.movementIds(result.stream().map(MovimientoResponse::movementId).toList());
+        return result.map(row -> new Movement(java.util.Objects.requireNonNull(publicIds.get(row.movementId())),
+                row.type(), row.amount(), row.balanceAfter(), publicDescription(row), row.createdAt()));
+    }
+
+    private static String publicDescription(MovimientoResponse movement) {
+        String text = movement.description();
+        if (text == null || "DEPOSITO".equals(movement.type()) || "RETIRO".equals(movement.type())) return text;
+        return text.replaceAll("(?iuU)\\b(orden|reserva|ejecuci[oó]n|order|reservation|execution)(?:\\s*+[:#])?\\s++[0-9]++(?![\\w-])", "$1 solicitada");
     }
 }

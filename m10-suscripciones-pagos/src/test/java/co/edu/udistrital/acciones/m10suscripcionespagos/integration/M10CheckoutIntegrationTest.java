@@ -62,7 +62,8 @@ class M10CheckoutIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode cuerpo = json.readTree(respuesta.getBody());
-        assertThat(cuerpo.path("sessionId").asText()).isEqualTo("cs_test_int_1");
+        assertThat(java.util.UUID.fromString(cuerpo.path("sessionId").asText()).version()).isEqualTo(7);
+        assertThat(jdbc.queryForObject("SELECT stripe_session_id FROM sesion_checkout WHERE user_id=?", String.class, USUARIO)).isEqualTo("cs_test_int_1");
         assertThat(cuerpo.path("checkoutUrl").asText()).isEqualTo("https://stripe.test/pay/cs_test_int_1");
 
         Integer abiertas = jdbc.queryForObject(

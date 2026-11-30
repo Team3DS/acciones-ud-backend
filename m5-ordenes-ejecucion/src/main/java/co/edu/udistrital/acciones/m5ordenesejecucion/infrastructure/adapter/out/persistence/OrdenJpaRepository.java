@@ -11,6 +11,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface OrdenJpaRepository extends JpaRepository<OrdenEntity, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM OrdenEntity o WHERE o.id=:id")
+    Optional<OrdenEntity> findByIdForUpdate(@Param("id") Long id);
     Optional<OrdenEntity> findByClientOrderId(UUID clientOrderId);
     Optional<OrdenEntity> findByBrokerOrderId(String brokerOrderId);
     List<OrdenEntity> findByUsuarioId(Long usuarioId);

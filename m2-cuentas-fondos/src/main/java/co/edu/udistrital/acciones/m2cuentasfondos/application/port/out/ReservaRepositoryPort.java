@@ -19,4 +19,5 @@ public interface ReservaRepositoryPort {
     Optional<Reserva> findByIdempotencyKey(String idempotencyKey);
 
     List<Reserva> findVencidas(Instant limite, int lote);
+    List<Reserva> findVencidasDespues(Instant limite,int lote,long afterId);
 }

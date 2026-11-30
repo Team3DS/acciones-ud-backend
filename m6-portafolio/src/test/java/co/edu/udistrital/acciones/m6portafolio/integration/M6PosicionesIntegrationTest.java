@@ -49,7 +49,7 @@ class M6PosicionesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void dosComprasCalculanElCostoPonderadoYElPortafolio() {
         long userId = 5101L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
 
         ResponseEntity<Map> primera = comprar(token, userId, "ORD-5101-A", "EXE-5101-A",
                 "AAPL", "BUY", "10", "180.00", PRIMERA);
@@ -88,7 +88,7 @@ class M6PosicionesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void unaCompraRepetidaNoDuplicaElMovimiento() {
         long userId = 5102L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
 
         comprar(token, userId, "ORD-5102", "EXE-5102", "MSFT", "BUY", "10", "100.00", PRIMERA);
         ResponseEntity<Map> repetida = comprar(token, userId, "ORD-5102", "EXE-5102",
@@ -106,7 +106,7 @@ class M6PosicionesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void unUsuarioAjenoNoPuedeAplicarUnaEjecucion() {
-        String token = TokenTestFactory.token(5103L, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(5103L);
 
         ResponseEntity<String> respuesta = rest.exchange("/api/v1/positions/updates", HttpMethod.POST,
                 new HttpEntity<>(cuerpo(5999L, "ORD-5103", "EXE-5103", "AAPL", "BUY", "1", "100.00", PRIMERA),
@@ -122,7 +122,7 @@ class M6PosicionesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void unaVentaResponde422HastaImplementarLasReservas() {
         long userId = 5104L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
 
         ResponseEntity<String> respuesta = rest.exchange("/api/v1/positions/updates", HttpMethod.POST,
                 new HttpEntity<>(cuerpo(userId, "ORD-5104", "EXE-5104", "AAPL", "SELL", "1", "100.00", PRIMERA),
@@ -135,7 +135,7 @@ class M6PosicionesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void unaCantidadFraccionariaResponde400() {
         long userId = 5105L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
 
         ResponseEntity<String> respuesta = rest.exchange("/api/v1/positions/updates", HttpMethod.POST,
                 new HttpEntity<>(cuerpo(userId, "ORD-5105", "EXE-5105", "AAPL", "BUY", "1.5", "100.00", PRIMERA),
@@ -148,7 +148,7 @@ class M6PosicionesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void lasComprasConcurrentesCreanUnaSolaFilaYSumanLaCantidad() throws Exception {
         long userId = 5106L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         ExecutorService ejecutor = Executors.newFixedThreadPool(2);
         CountDownLatch preparadas = new CountDownLatch(2);
         CountDownLatch salida = new CountDownLatch(1);

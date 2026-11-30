@@ -1,5 +1,11 @@
 package co.edu.udistrital.acciones.m5ordenesejecucion.application.service;
 
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+
+import co.edu.udistrital.acciones.m5ordenesejecucion.application.exception.DatosMercadoNoDisponiblesException;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.ProcesarEjecucionUseCase;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.ProcesarEjecucionUseCase.ProcesarEjecucionCommand;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.AlpacaOrderPort;
@@ -11,6 +17,7 @@ import co.edu.udistrital.acciones.m5ordenesejecucion.domain.EjecucionOrden;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.LadoOrden;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.Orden;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.TipoOrden;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -18,11 +25,6 @@ import org.mockito.ArgumentCaptor;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
 
 class SincronizarEjecucionesServiceTest {
 
@@ -40,10 +42,17 @@ class SincronizarEjecucionesServiceTest {
         alpaca = mock(AlpacaOrderPort.class);
         datosMercado = mock(DatosMercadoClientPort.class);
         procesarEjecucion = mock(ProcesarEjecucionUseCase.class);
-        service = new SincronizarEjecucionesService(ordenRepository, ejecucionRepository, alpaca, datosMercado, procesarEjecucion);
+        service =
+                new SincronizarEjecucionesService(
+                        ordenRepository,
+                        ejecucionRepository,
+                        alpaca,
+                        datosMercado,
+                        procesarEjecucion);
     }
 
-    private static Orden orden(Long id, String brokerOrderId, TipoOrden tipo, LadoOrden lado, int cantidad) {
+    private static Orden orden(
+            Long id, String brokerOrderId, TipoOrden tipo, LadoOrden lado, int cantidad) {
         Orden orden = new Orden();
         orden.setId(id);
         orden.setTicker("AAPL");
@@ -55,19 +64,53 @@ class SincronizarEjecucionesServiceTest {
     }
 
     private static EjecucionOrden ejecucion(int cantidad, String precio) {
-        return new EjecucionOrden(1L, 10L, "exec-prev", cantidad, new BigDecimal(precio), BigDecimal.ONE,
-                Instant.now(), Instant.now());
+        return new EjecucionOrden(
+                1L,
+                10L,
+                "exec-prev",
+                cantidad,
+                new BigDecimal(precio),
+                BigDecimal.ONE,
+                Instant.now(),
+                Instant.now());
     }
 
     private ProcesarEjecucionCommand comandoEnviado() {
-        ArgumentCaptor<ProcesarEjecucionCommand> captor = ArgumentCaptor.forClass(ProcesarEjecucionCommand.class);
+        ArgumentCaptor<ProcesarEjecucionCommand> captor =
+                ArgumentCaptor.forClass(ProcesarEjecucionCommand.class);
         verify(procesarEjecucion).ejecutar(captor.capture());
         return captor.getValue();
     }
 
     @Test
+    void simuladorReintentaSinFabricarFillCuandoM4NoEstaDisponible() {
+        Orden orden =
+                orden(
+                        10L,
+                        AlpacaOrderPort.PREFIJO_SIMULADO + "abc",
+                        TipoOrden.MARKET,
+                        LadoOrden.COMPRA,
+                        5);
+        when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
+        when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of());
+        when(datosMercado.obtenerPrecioEstimado("AAPL"))
+                .thenThrow(new DatosMercadoNoDisponiblesException());
+
+        assertEquals(0, service.sincronizar());
+
+        verifyNoInteractions(alpaca, procesarEjecucion);
+        verify(ordenRepository, never()).save(any());
+    }
+
+    @Test
     void simuladorEjecutaLaOrdenDeMercadoConElPrecioDeM4() {
-        Orden orden = orden(10L, AlpacaOrderPort.PREFIJO_SIMULADO + "abc", TipoOrden.MARKET, LadoOrden.COMPRA, 5);
+        Orden orden =
+                orden(
+                        10L,
+                        AlpacaOrderPort.PREFIJO_SIMULADO + "abc",
+                        TipoOrden.MARKET,
+                        LadoOrden.COMPRA,
+                        5);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of());
         when(datosMercado.obtenerPrecioEstimado("AAPL")).thenReturn(new BigDecimal("228.40"));
@@ -79,13 +122,21 @@ class SincronizarEjecucionesServiceTest {
         assertEquals(5, comando.cantidad());
         assertEquals(new BigDecimal("228.40"), comando.precioEjecucion());
         assertEquals(AlpacaOrderPort.PREFIJO_SIMULADO + "abc-sim", comando.brokerExecutionId());
-        assertNull(comando.comision(), "La comisión la calcula ProcesarEjecucion con la configuración vigente");
+        assertNull(
+                comando.comision(),
+                "La comisión la calcula ProcesarEjecucion con la configuración vigente");
         verifyNoInteractions(alpaca);
     }
 
     @Test
     void simuladorSoloEjecutaLoPendiente() {
-        Orden orden = orden(10L, AlpacaOrderPort.PREFIJO_SIMULADO + "abc", TipoOrden.MARKET, LadoOrden.VENTA, 10);
+        Orden orden =
+                orden(
+                        10L,
+                        AlpacaOrderPort.PREFIJO_SIMULADO + "abc",
+                        TipoOrden.MARKET,
+                        LadoOrden.VENTA,
+                        10);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of(ejecucion(4, "100.00")));
         when(datosMercado.obtenerPrecioEstimado("AAPL")).thenReturn(new BigDecimal("101.00"));
@@ -97,7 +148,13 @@ class SincronizarEjecucionesServiceTest {
 
     @Test
     void simuladorRespetaElPrecioLimite() {
-        Orden compra = orden(10L, AlpacaOrderPort.PREFIJO_SIMULADO + "a", TipoOrden.LIMIT, LadoOrden.COMPRA, 1);
+        Orden compra =
+                orden(
+                        10L,
+                        AlpacaOrderPort.PREFIJO_SIMULADO + "a",
+                        TipoOrden.LIMIT,
+                        LadoOrden.COMPRA,
+                        1);
         compra.setPrecioLimite(new BigDecimal("200.00"));
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(compra));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of());
@@ -120,7 +177,9 @@ class SincronizarEjecucionesServiceTest {
         takeProfitVenta.setPrecioActivacion(new BigDecimal("110"));
         Orden sinPrecio = orden(5L, "x", TipoOrden.LIMIT, LadoOrden.COMPRA, 1);
 
-        assertTrue(SincronizarEjecucionesService.seActiva(orden(0L, "x", TipoOrden.MARKET, LadoOrden.COMPRA, 1), precio));
+        assertTrue(
+                SincronizarEjecucionesService.seActiva(
+                        orden(0L, "x", TipoOrden.MARKET, LadoOrden.COMPRA, 1), precio));
         assertTrue(SincronizarEjecucionesService.seActiva(limiteCompra, precio));
         assertFalse(SincronizarEjecucionesService.seActiva(limiteVenta, precio));
         assertTrue(SincronizarEjecucionesService.seActiva(stopVenta, precio));
@@ -133,9 +192,18 @@ class SincronizarEjecucionesServiceTest {
         Orden orden = orden(10L, "alpaca-123", TipoOrden.MARKET, LadoOrden.COMPRA, 10);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of(ejecucion(4, "100.00")));
-        // Alpaca: 10 ejecutadas a 101.20 de promedio -> las 6 nuevas costaron (1012 - 400) / 6 = 102.0000
-        when(alpaca.consultarOrden("alpaca-123")).thenReturn(
-                new AlpacaOrderResponse("alpaca-123", null, "filled", "AAPL", 10, new BigDecimal("101.20"), 10));
+        // Alpaca: 10 ejecutadas a 101.20 de promedio -> las 6 nuevas costaron (1012 - 400) / 6 =
+        // 102.0000
+        when(alpaca.consultarOrden("alpaca-123"))
+                .thenReturn(
+                        new AlpacaOrderResponse(
+                                "alpaca-123",
+                                null,
+                                "filled",
+                                "AAPL",
+                                10,
+                                new BigDecimal("101.20"),
+                                10));
 
         assertEquals(1, service.sincronizar());
 
@@ -151,17 +219,66 @@ class SincronizarEjecucionesServiceTest {
         Orden orden = orden(10L, "alpaca-123", TipoOrden.LIMIT, LadoOrden.COMPRA, 10);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of(ejecucion(4, "100.00")));
-        when(alpaca.consultarOrden("alpaca-123")).thenReturn(
-                new AlpacaOrderResponse("alpaca-123", null, "partially_filled", "AAPL", 10, new BigDecimal("100.00"), 4));
+        when(alpaca.consultarOrden("alpaca-123"))
+                .thenReturn(
+                        new AlpacaOrderResponse(
+                                "alpaca-123",
+                                null,
+                                "partially_filled",
+                                "AAPL",
+                                10,
+                                new BigDecimal("100.00"),
+                                4));
 
         assertEquals(0, service.sincronizar());
         verifyNoInteractions(procesarEjecucion);
     }
 
     @Test
+    void noGuardaSnapshotObsoletoDelIdRecuperadoSinEjecuciones() {
+        String referencia = AlpacaOrderPort.PREFIJO_PENDIENTE + java.util.UUID.randomUUID();
+        Orden orden = orden(10L, referencia, TipoOrden.LIMIT, LadoOrden.COMPRA, 10);
+        when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
+        when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of());
+        when(alpaca.consultarOrden(referencia))
+                .thenReturn(
+                        new AlpacaOrderResponse(
+                                "broker-real", null, "accepted", "AAPL", 10, null, 0));
+
+        assertEquals(0, service.sincronizar());
+
+        assertEquals("broker-real", orden.getBrokerOrderId());
+        verify(ordenRepository,never()).save(orden);
+        verifyNoInteractions(procesarEjecucion, datosMercado);
+    }
+
+    @Test
+    void envioPendienteNoEncontradoConservaReferenciaSinEjecutarNiReenviar() {
+        String referencia = AlpacaOrderPort.PREFIJO_PENDIENTE + java.util.UUID.randomUUID();
+        Orden orden = orden(10L, referencia, TipoOrden.MARKET, LadoOrden.COMPRA, 10);
+        when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
+        when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of());
+        when(alpaca.consultarOrden(referencia)).thenReturn(null);
+
+        assertEquals(0, service.sincronizar());
+        assertEquals(0, service.sincronizar());
+
+        assertEquals(referencia, orden.getBrokerOrderId());
+        verify(ordenRepository, never()).save(any());
+        verify(alpaca, never()).enviarOrden(any());
+        verifyNoInteractions(procesarEjecucion, datosMercado);
+    }
+
+    @Test
     void unaOrdenConErrorNoDetieneLasDemas() {
         Orden mala = orden(10L, "alpaca-1", TipoOrden.MARKET, LadoOrden.COMPRA, 1);
-        Orden buena = orden(11L, AlpacaOrderPort.PREFIJO_SIMULADO + "b", TipoOrden.MARKET, LadoOrden.COMPRA, 2);
+        Orden buena =
+                orden(
+                        11L,
+                        AlpacaOrderPort.PREFIJO_SIMULADO + "b",
+                        TipoOrden.MARKET,
+                        LadoOrden.COMPRA,
+                        2);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(mala, buena));
         when(ejecucionRepository.findByOrdenId(any())).thenReturn(List.of());
         when(alpaca.consultarOrden(anyString())).thenThrow(new RuntimeException("Alpaca caído"));
@@ -173,7 +290,13 @@ class SincronizarEjecucionesServiceTest {
 
     @Test
     void ignoraOrdenesCompletasOSinIdDelBroker() {
-        Orden completa = orden(10L, AlpacaOrderPort.PREFIJO_SIMULADO + "a", TipoOrden.MARKET, LadoOrden.COMPRA, 3);
+        Orden completa =
+                orden(
+                        10L,
+                        AlpacaOrderPort.PREFIJO_SIMULADO + "a",
+                        TipoOrden.MARKET,
+                        LadoOrden.COMPRA,
+                        3);
         Orden sinBroker = orden(11L, null, TipoOrden.MARKET, LadoOrden.COMPRA, 3);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(completa, sinBroker));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of(ejecucion(3, "10.00")));
@@ -184,14 +307,21 @@ class SincronizarEjecucionesServiceTest {
 
     @Test
     void precioDeLaParteNuevaUsaElPromedioSiElCalculoNoEsPositivo() {
-        BigDecimal precio = SincronizarEjecucionesService.precioDeLaParteNueva(
-                new BigDecimal("10.00"), 2, List.of(ejecucion(1, "50.00")), 1);
+        BigDecimal precio =
+                SincronizarEjecucionesService.precioDeLaParteNueva(
+                        new BigDecimal("10.00"), 2, List.of(ejecucion(1, "50.00")), 1);
         assertEquals(new BigDecimal("10.00"), precio);
     }
 
     @Test
     void simuladorNoEjecutaSinPrecioDeM4() {
-        Orden orden = orden(10L, AlpacaOrderPort.PREFIJO_SIMULADO + "a", TipoOrden.MARKET, LadoOrden.COMPRA, 1);
+        Orden orden =
+                orden(
+                        10L,
+                        AlpacaOrderPort.PREFIJO_SIMULADO + "a",
+                        TipoOrden.MARKET,
+                        LadoOrden.COMPRA,
+                        1);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of());
         when(datosMercado.obtenerPrecioEstimado("AAPL")).thenReturn(null, BigDecimal.ZERO);
@@ -206,10 +336,12 @@ class SincronizarEjecucionesServiceTest {
         Orden orden = orden(10L, "alpaca-123", TipoOrden.MARKET, LadoOrden.COMPRA, 5);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of());
-        when(alpaca.consultarOrden("alpaca-123")).thenReturn(
-                null,
-                new AlpacaOrderResponse("alpaca-123", null, "new", "AAPL", 5, null, 0),
-                new AlpacaOrderResponse("alpaca-123", null, "accepted", "AAPL", 5, BigDecimal.TEN, null));
+        when(alpaca.consultarOrden("alpaca-123"))
+                .thenReturn(
+                        null,
+                        new AlpacaOrderResponse("alpaca-123", null, "new", "AAPL", 5, null, 0),
+                        new AlpacaOrderResponse(
+                                "alpaca-123", null, "accepted", "AAPL", 5, BigDecimal.TEN, null));
 
         assertEquals(0, service.sincronizar());
         assertEquals(0, service.sincronizar());
@@ -222,8 +354,16 @@ class SincronizarEjecucionesServiceTest {
         Orden orden = orden(10L, "alpaca-123", TipoOrden.MARKET, LadoOrden.VENTA, 5);
         when(ordenRepository.findPendientesDeEjecucion()).thenReturn(List.of(orden));
         when(ejecucionRepository.findByOrdenId(10L)).thenReturn(List.of());
-        when(alpaca.consultarOrden("alpaca-123")).thenReturn(
-                new AlpacaOrderResponse("alpaca-123", null, "filled", "AAPL", 5, new BigDecimal("20.00"), 8));
+        when(alpaca.consultarOrden("alpaca-123"))
+                .thenReturn(
+                        new AlpacaOrderResponse(
+                                "alpaca-123",
+                                null,
+                                "filled",
+                                "AAPL",
+                                5,
+                                new BigDecimal("20.00"),
+                                8));
 
         assertEquals(1, service.sincronizar());
         ProcesarEjecucionCommand comando = comandoEnviado();
@@ -255,7 +395,11 @@ class SincronizarEjecucionesServiceTest {
         assertTrue(SincronizarEjecucionesService.seActiva(stopCompra, precio));
         assertTrue(SincronizarEjecucionesService.seActiva(takeProfitCompra, precio));
         assertTrue(SincronizarEjecucionesService.seActiva(limiteVentaActiva, precio));
-        assertFalse(SincronizarEjecucionesService.seActiva(orden(4L, "x", TipoOrden.STOP_LOSS, LadoOrden.VENTA, 1), precio));
-        assertFalse(SincronizarEjecucionesService.seActiva(orden(5L, "x", TipoOrden.TAKE_PROFIT, LadoOrden.COMPRA, 1), precio));
+        assertFalse(
+                SincronizarEjecucionesService.seActiva(
+                        orden(4L, "x", TipoOrden.STOP_LOSS, LadoOrden.VENTA, 1), precio));
+        assertFalse(
+                SincronizarEjecucionesService.seActiva(
+                        orden(5L, "x", TipoOrden.TAKE_PROFIT, LadoOrden.COMPRA, 1), precio));
     }
 }

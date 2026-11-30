@@ -1,5 +1,7 @@
 # Revisión de reglas y wiki para M3
 
+Nota de vigencia del 30 de noviembre de 2026: esta revision conserva el corte historico de sus fuentes. Las menciones a Sonar no bloqueante o a roles aun no emitidos por M1 no describen la implementacion actual. El workflow vigente espera el quality gate y M1 emite roles firmados; consultar [Estado publicado](../../docs/estado-publicado.md) y las fuentes actuales. El resto del documento se conserva como evidencia de la revision inicial.
+
 Fecha: 13 de noviembre de 2026. Esta revisión complementa la primera entrega, que había examinado el repositorio pero no la wiki. Se corrigieron las omisiones de seguridad y contratos detectadas al ampliar la revisión.
 
 ## Fuentes revisadas

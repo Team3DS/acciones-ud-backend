@@ -10,7 +10,7 @@ public interface ConsultarEjecucionesUseCase {
     ResumenEjecucionesResponse resumen(Long usuarioId, Instant desde, Instant hasta);
 
     record ResumenEjecucionesResponse(
-            Long usuarioId,
+            @com.fasterxml.jackson.annotation.JsonIgnore Long usuarioId,
             Instant desde,
             Instant hasta,
             BigDecimal gananciaBrutaRealizada,

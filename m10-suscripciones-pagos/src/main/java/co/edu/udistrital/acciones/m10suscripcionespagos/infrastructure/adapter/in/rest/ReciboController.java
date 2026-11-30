@@ -1,9 +1,10 @@
 package co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.adapter.in.rest;
 
-import co.edu.udistrital.acciones.m10suscripcionespagos.application.dto.ReciboResponse;
 import co.edu.udistrital.acciones.m10suscripcionespagos.application.usecase.ListarRecibosUseCase;
 import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.config.OpenApiConfig;
 import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.security.UsuarioAutenticado;
+import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.publicid.PublicBillingIds;
+import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.publicid.PublicBillingResponses;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,9 +30,11 @@ public class ReciboController {
     private static final String PROBLEMA = MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
     private final ListarRecibosUseCase listarRecibos;
+    private final PublicBillingIds publicIds;
 
-    public ReciboController(ListarRecibosUseCase listarRecibos) {
+    public ReciboController(ListarRecibosUseCase listarRecibos, PublicBillingIds publicIds) {
         this.listarRecibos = listarRecibos;
+        this.publicIds = publicIds;
     }
 
     @Operation(summary = "Lista los recibos del usuario",
@@ -43,10 +46,10 @@ public class ReciboController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     })
     @GetMapping
-    public Page<ReciboResponse> listar(
+    public Page<PublicBillingResponses.Invoice> listar(
             @AuthenticationPrincipal UsuarioAutenticado usuario,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return listarRecibos.ejecutar(usuario.userId(), page, size);
+        return listarRecibos.ejecutar(usuario.userId(), page, size).map(receipt -> publicIds.invoice(receipt, usuario.userId()));
     }
 }

@@ -5,6 +5,7 @@ import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.Consult
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.EjecucionOrden;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.Orden;
 import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.security.AuthenticatedUser;
+import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -30,10 +31,12 @@ public class EjecucionController {
 
     private final ConsultarEjecucionesUseCase consultarEjecuciones;
     private final ConsultarOrdenUseCase consultarOrden;
+    private final PublicOrderIds publicIds;
 
-    public EjecucionController(ConsultarEjecucionesUseCase consultarEjecuciones, ConsultarOrdenUseCase consultarOrden) {
+    public EjecucionController(ConsultarEjecucionesUseCase consultarEjecuciones, ConsultarOrdenUseCase consultarOrden, PublicOrderIds publicIds) {
         this.consultarEjecuciones = consultarEjecuciones;
         this.consultarOrden = consultarOrden;
+        this.publicIds = publicIds;
     }
 
     @Operation(summary = "Resumen de ganancia o pérdida bruta realizada y comisiones",
@@ -53,14 +56,14 @@ public class EjecucionController {
 
     @Operation(summary = "Detalle de una ejecución del usuario")
     @GetMapping("/{executionId}")
-    public ResponseEntity<EjecucionOrden> detalle(@PathVariable Long executionId,
+    public ResponseEntity<PublicOrderIds.PublicFill> detalle(@PathVariable String executionId,
                                                   @AuthenticationPrincipal AuthenticatedUser usuario) {
-        EjecucionOrden ejecucion = consultarEjecuciones.buscarPorId(executionId);
+        EjecucionOrden ejecucion = consultarEjecuciones.buscarPorId(publicIds.ownedExecution(executionId, usuario.userId()));
         Orden orden = consultarOrden.buscarPorId(ejecucion.getOrdenId());
         if (!orden.getUsuarioId().equals(usuario.userId()) && !usuario.esAdministrador()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return ResponseEntity.ok(ejecucion);
+        return ResponseEntity.ok(publicIds.fill(ejecucion));
     }
 
     private static Instant instante(String valor, String nombre) {

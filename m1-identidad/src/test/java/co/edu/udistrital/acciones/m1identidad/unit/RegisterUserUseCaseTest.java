@@ -73,6 +73,20 @@ class RegisterUserUseCaseTest {
         verify(userRepository).existsByCorreo("existente@test.com");
     }
 
+    @Test
+    void executeRejectsDocumentAlreadyUsedByAnotherEmail() {
+        User user = User.create();
+        user.setCorreo("otro@test.com");
+        byte[] document = "existing-document-hmac".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        user.setNumeroDocumentoHash(document);
+        when(userRepository.existsByNumeroDocumentoHash(document)).thenReturn(true);
+
+        var failure = assertThrows(IllegalArgumentException.class, () -> useCase.execute(user));
+
+        assertEquals("El documento ya está vinculado a una cuenta", failure.getMessage());
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never()).save(any());
+    }
+
     private Long getId(User user) throws Exception {
         Field field = User.class.getDeclaredField("id");
         field.setAccessible(true);

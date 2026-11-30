@@ -4,10 +4,12 @@ import co.edu.udistrital.acciones.m6portafolio.application.dto.Actor;
 import co.edu.udistrital.acciones.m6portafolio.application.dto.ReservaPosicionResponse;
 import co.edu.udistrital.acciones.m6portafolio.application.dto.ReservaRequest;
 import co.edu.udistrital.acciones.m6portafolio.application.exception.ConflictoIdempotenciaException;
+import co.edu.udistrital.acciones.m6portafolio.application.exception.ConflictoEstadoReservaException;
 import co.edu.udistrital.acciones.m6portafolio.application.port.out.MovimientoPosicionRepositoryPort;
 import co.edu.udistrital.acciones.m6portafolio.application.port.out.PosicionRepositoryPort;
 import co.edu.udistrital.acciones.m6portafolio.application.port.out.ReservaPosicionRepositoryPort;
 import co.edu.udistrital.acciones.m6portafolio.domain.Cantidades;
+import co.edu.udistrital.acciones.m6portafolio.domain.EstadoReservaPosicion;
 import co.edu.udistrital.acciones.m6portafolio.domain.MovimientoPosicion;
 import co.edu.udistrital.acciones.m6portafolio.domain.Posicion;
 import co.edu.udistrital.acciones.m6portafolio.domain.ReservaPosicion;
@@ -89,6 +91,10 @@ public class ReservarAccionesUseCase {
                 && reserva.getCantidadReservada().equals(cantidad.intValue());
         if (!mismosDatos) {
             throw new ConflictoIdempotenciaException("La clave de idempotencia ya fue usada con otros datos");
+        }
+        if (reserva.getEstado() != EstadoReservaPosicion.ACTIVA
+                || reserva.getCantidadConsumida() != 0 || reserva.pendiente() != cantidad.intValue()) {
+            throw new ConflictoEstadoReservaException("La reserva ya no respalda la cantidad solicitada");
         }
         return respuesta(posicion, reserva);
     }

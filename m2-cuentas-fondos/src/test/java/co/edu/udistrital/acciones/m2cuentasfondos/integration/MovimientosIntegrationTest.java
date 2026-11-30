@@ -172,7 +172,7 @@ class MovimientosIntegrationTest extends AbstractIntegrationTest {
     }
 
     private URI uriMovimientos(long userId, String... parametros) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/api/v1/accounts/{userId}/movements");
+        UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/api/v1/accounts/me/movements");
         for (int i = 0; i < parametros.length; i += 2) {
             builder.queryParam(parametros[i], parametros[i + 1]);
         }

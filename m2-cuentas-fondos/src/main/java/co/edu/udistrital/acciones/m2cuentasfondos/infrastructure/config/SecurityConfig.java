@@ -41,7 +41,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(autorizacion -> autorizacion
                         .requestMatchers("/actuator/**", "/v3/api-docs/**", "/swagger-ui/**",
                                 "/swagger-ui.html", "/error").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/funds/deposits").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/funds/deposits")
+                        .hasAnyRole("INVERSIONISTA", "ADMINISTRADOR")
                         .anyRequest().authenticated())
                 .exceptionHandling(excepciones -> excepciones
                         .authenticationEntryPoint(authenticationEntryPoint)

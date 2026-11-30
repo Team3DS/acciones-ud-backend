@@ -146,6 +146,10 @@ class M10SincronizacionIntegrationTest extends AbstractIntegrationTest {
         assertThat(cuerpo.path("content").isArray()).isTrue();
         assertThat(cuerpo.path("content").size()).isEqualTo(1);
         JsonNode recibo = cuerpo.path("content").get(0);
+        assertThat(java.util.UUID.fromString(recibo.path("id").asText()).version()).isEqualTo(7);
+        assertThat(recibo.has("userId")).isFalse();
+        assertThat(recibo.has("suscripcionId")).isFalse();
+        assertThat(recibo.has("stripeInvoiceId")).isFalse();
         assertThat(recibo.path("status").asText()).isEqualTo("PAGADO");
         assertThat(recibo.path("amount").decimalValue()).isEqualByComparingTo("12.00");
         assertThat(recibo.path("currency").asText()).isEqualTo("USD");

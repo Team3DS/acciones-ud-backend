@@ -41,7 +41,7 @@ class CuentasIntegrationTest extends AbstractIntegrationTest {
         assertThat(numero(deposito.getBody().get("total"))).isEqualByComparingTo("1000.00");
         assertThat(deposito.getBody().get("currency")).isEqualTo("USD");
 
-        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/" + userId + "/balance",
+        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/me/balance",
                 HttpMethod.GET, new HttpEntity<>(cabeceras(userId, "INVERSIONISTA")), Map.class);
 
         assertThat(saldo.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -55,16 +55,16 @@ class CuentasIntegrationTest extends AbstractIntegrationTest {
         long userId = 9102L;
         String clave = "deposito-repetido-9102";
 
-        ResponseEntity<Map> primero = depositar(1L, "ADMINISTRADOR", userId,
+        ResponseEntity<Map> primero = depositar(userId, "INVERSIONISTA", userId,
                 new BigDecimal("500.00"), clave);
-        ResponseEntity<Map> segundo = depositar(1L, "ADMINISTRADOR", userId,
+        ResponseEntity<Map> segundo = depositar(userId, "INVERSIONISTA", userId,
                 new BigDecimal("500.00"), clave);
 
         assertThat(primero.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(segundo.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(segundo.getBody().get("movementId")).isEqualTo(primero.getBody().get("movementId"));
 
-        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/" + userId + "/balance",
+        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/me/balance",
                 HttpMethod.GET, new HttpEntity<>(cabeceras(userId, "INVERSIONISTA")), Map.class);
 
         assertThat(numero(saldo.getBody().get("available"))).isEqualByComparingTo("500.00");
@@ -93,13 +93,20 @@ class CuentasIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unInversionistaNoPuedeDepositar() {
-        ResponseEntity<String> respuesta = rest.exchange("/api/v1/funds/deposits", HttpMethod.POST,
-                new HttpEntity<>("{\"userId\":9104,\"amount\":100.00}", cabeceras(9104L, "INVERSIONISTA")),
-                String.class);
+    void unInversionistaDepositaEnSuCuentaYConsultaElSaldo() {
+        long userId = 9104L;
+        ResponseEntity<Map> respuesta = depositar(userId, "INVERSIONISTA", userId,
+                new BigDecimal("100.00"), "deposito-propio-9104");
 
-        assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(respuesta.getBody()).contains("\"status\":403");
+        assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(numero(respuesta.getBody().get("available"))).isEqualByComparingTo("100.00");
+        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/me/balance",
+                HttpMethod.GET, new HttpEntity<>(cabeceras(userId, "INVERSIONISTA")), Map.class);
+        assertThat(saldo.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(numero(saldo.getBody().get("available"))).isEqualByComparingTo("100.00");
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from movimiento where cuenta_id = (select id from cuenta where user_id = ?)",
+                Long.class, userId)).isEqualTo(1L);
     }
 
     @Test
@@ -133,7 +140,7 @@ class CuentasIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from cuenta where user_id = ?", Long.class, userId)).isEqualTo(1L);
 
-        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/" + userId + "/balance",
+        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/me/balance",
                 HttpMethod.GET, new HttpEntity<>(cabeceras(userId, "INVERSIONISTA")), Map.class);
 
         assertThat(numero(saldo.getBody().get("available"))).isEqualByComparingTo("1000.00");

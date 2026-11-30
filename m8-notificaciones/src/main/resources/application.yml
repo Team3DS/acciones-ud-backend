@@ -53,6 +53,7 @@ management:
       enabled: false
 
 app:
+  public-url: ${APP_PUBLIC_URL:https://accionesud.site}
   jwt:
     secret: ${JWT_SECRET}
   mail:
@@ -60,16 +61,18 @@ app:
   resend:
     base-url: ${RESEND_BASE_URL:https://api.resend.com}
     api-key: ${RESEND_API_KEY:}
+    read-api-key: ${RESEND_READ_API_KEY:${RESEND_API_KEY:}}
     from: ${RESEND_FROM:Acciones UD <noreply@accionesud.com>}
   services:
     token: ${M8_SERVICE_TOKEN:}
     m1: ${M1_BASE_URL:http://m1-identidad:8081}
     m3: ${M3_BASE_URL:http://m3-catalogo-mercados:8083}
     m4: ${M4_BASE_URL:http://m4-datos-mercado:8084}
-    m5: ${M5_BASE_URL:http://m5-ordenes-ejecucion:8085}
-    m6: ${M6_BASE_URL:http://m6-portafolio:8086}
     m10: ${M10_BASE_URL:http://m10-suscripciones-pagos:8090}
+    m11: ${M11_BASE_URL:http://m11-reportes:8091}
   jobs:
     enabled: ${M8_JOBS_ENABLED:true}
   monthly:
     enabled: ${M8_MONTHLY_ENABLED:false}
+  reports:
+    daily-enabled: ${M8_DAILY_ENABLED:false}

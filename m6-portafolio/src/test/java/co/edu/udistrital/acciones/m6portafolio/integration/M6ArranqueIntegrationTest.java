@@ -49,12 +49,15 @@ class M6ArranqueIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void apiDocsExponeLasSeisRutasDelContrato() throws Exception {
+    void apiDocsExponeVistasPropiasYRutasDeCoordinacion() throws Exception {
         ResponseEntity<String> respuesta = rest.getForEntity("/v3/api-docs", String.class);
 
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode rutas = objectMapper.readTree(respuesta.getBody()).path("paths");
-        assertThat(rutas.size()).isEqualTo(6);
+        assertThat(rutas.size()).isEqualTo(9);
+        assertThat(rutas.has("/api/v1/portfolio/me")).isTrue();
+        assertThat(rutas.has("/api/v1/positions/me")).isTrue();
+        assertThat(rutas.has("/api/v1/positions/me/{symbol}")).isTrue();
         assertThat(rutas.has("/api/v1/positions/updates")).isTrue();
         assertThat(rutas.has("/api/v1/positions/reservations")).isTrue();
         assertThat(rutas.has("/api/v1/positions/reservations/{id}/release")).isTrue();

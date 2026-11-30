@@ -2,6 +2,7 @@ package co.edu.udistrital.acciones.m4datosmercado.application.usecase;
 
 import co.edu.udistrital.acciones.m4datosmercado.application.port.in.ConsultarHorariosUseCase;
 import co.edu.udistrital.acciones.m4datosmercado.application.port.out.CatalogoClientPort;
+import co.edu.udistrital.acciones.m4datosmercado.application.port.out.MarketCalendarPort;
 import co.edu.udistrital.acciones.m4datosmercado.domain.EstadoMercado;
 import co.edu.udistrital.acciones.m4datosmercado.domain.HorarioMercado;
 
@@ -14,9 +15,11 @@ import java.util.List;
 public class ConsultarHorariosUseCaseImpl implements ConsultarHorariosUseCase {
 
     private final CatalogoClientPort catalogoPort;
+    private final MarketCalendarPort calendarPort;
 
-    public ConsultarHorariosUseCaseImpl(CatalogoClientPort catalogoPort) {
+    public ConsultarHorariosUseCaseImpl(CatalogoClientPort catalogoPort, MarketCalendarPort calendarPort) {
         this.catalogoPort = catalogoPort;
+        this.calendarPort = calendarPort;
     }
 
     @Override
@@ -26,6 +29,6 @@ public class ConsultarHorariosUseCaseImpl implements ConsultarHorariosUseCase {
 
     @Override
     public EstadoMercado obtenerEstado(String mercadoMic, Instant instant) {
-        return catalogoPort.obtenerEstadoMercado(mercadoMic, instant);
+        return calendarPort.obtenerEstado(mercadoMic, instant);
     }
 }

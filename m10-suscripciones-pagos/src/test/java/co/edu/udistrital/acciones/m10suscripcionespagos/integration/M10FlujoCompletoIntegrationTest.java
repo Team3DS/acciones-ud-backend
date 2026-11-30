@@ -137,7 +137,8 @@ class M10FlujoCompletoIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode sesion = json.readTree(respuesta.getBody());
-        assertThat(sesion.path("sessionId").asText()).isEqualTo(SESION);
+        assertThat(UUID.fromString(sesion.path("sessionId").asText()).version()).isEqualTo(7);
+        assertThat(jdbc.queryForObject("SELECT stripe_session_id FROM sesion_checkout WHERE user_id=?", String.class, USUARIO)).isEqualTo(SESION);
         assertThat(estadoSesion()).isEqualTo("ABIERTA");
     }
 
@@ -170,7 +171,7 @@ class M10FlujoCompletoIntegrationTest extends AbstractIntegrationTest {
         stubActualizacion("active", false, ANUAL, FIN_ANUAL, null);
 
         ResponseEntity<String> respuesta = rest.exchange(
-                "/api/v1/subscriptions/" + suscripcionId() + "/change-plan", HttpMethod.POST,
+                "/api/v1/subscriptions/" + suscripcionPublicId() + "/change-plan", HttpMethod.POST,
                 new HttpEntity<>("{\"interval\":\"ANUAL\"}", jsonCabeceras()), String.class);
 
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -210,7 +211,7 @@ class M10FlujoCompletoIntegrationTest extends AbstractIntegrationTest {
     private void cancelacionProgramada() throws Exception {
         stubActualizacion("active", true, ANUAL, FIN_ANUAL, null);
         ResponseEntity<String> respuesta = rest.exchange(
-                "/api/v1/subscriptions/" + suscripcionId() + "/cancel", HttpMethod.POST,
+                "/api/v1/subscriptions/" + suscripcionPublicId() + "/cancel", HttpMethod.POST,
                 new HttpEntity<>(jwt()), String.class);
 
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -286,6 +287,10 @@ class M10FlujoCompletoIntegrationTest extends AbstractIntegrationTest {
 
     private Long suscripcionId() {
         return jdbc.queryForObject("SELECT id FROM suscripcion WHERE user_id = ?", Long.class, USUARIO);
+    }
+
+    private String suscripcionPublicId() {
+        return jdbc.queryForObject("SELECT public_id::text FROM suscripcion WHERE user_id=?", String.class, USUARIO);
     }
 
     private String estadoSuscripcion() {

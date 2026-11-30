@@ -128,7 +128,7 @@ class PosicionControllerWebMvcTest {
     void listaPosicionesDelUsuario() throws Exception {
         when(listarPosiciones.ejecutar(eq(USUARIO), any(Actor.class))).thenReturn(List.of());
 
-        mockMvc.perform(get("/api/v1/positions/{userId}", USUARIO).with(autenticado()))
+        mockMvc.perform(get("/api/v1/positions/me").with(autenticado()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$").isEmpty());
@@ -140,10 +140,36 @@ class PosicionControllerWebMvcTest {
                 .thenReturn(new PortafolioResponse(USUARIO, List.of(), BigDecimal.ZERO, BigDecimal.ZERO,
                         BigDecimal.ZERO, BigDecimal.ZERO, "USD", Instant.parse("2026-01-02T12:00:00Z"), false));
 
-        mockMvc.perform(get("/api/v1/portfolio/{userId}", USUARIO).with(autenticado()))
+        mockMvc.perform(get("/api/v1/portfolio/me").with(autenticado()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(USUARIO))
+                .andExpect(jsonPath("$.userId").doesNotExist())
                 .andExpect(jsonPath("$.currency").value("USD"));
+    }
+
+    @Test
+    void lasRutasNumericasDeCoordinacionNoExponenIdentidadALosClientes() throws Exception {
+        for(String path:List.of("/api/v1/portfolio/4101","/api/v1/positions/4101","/api/v1/positions/4101/AAPL")) {
+            mockMvc.perform(get(path).with(autenticado())).andExpect(status().isNotFound());
+        }
+        org.mockito.Mockito.verifyNoInteractions(consultarPortafolio,listarPosiciones,consultarPosicion);
+    }
+
+    @Test
+    void laVistaPersonalConservaLosImportesYOmiteLaIdentidadInternaDeCadaPosicion() throws Exception {
+        var position = new co.edu.udistrital.acciones.m6portafolio.application.dto.PosicionResponse(USUARIO,"AAPL",
+                new BigDecimal("3"),BigDecimal.ONE,new BigDecimal("2"),new BigDecimal("100"),new BigDecimal("125"),
+                new BigDecimal("375"),new BigDecimal("75"),new BigDecimal("25"),BigDecimal.ZERO,
+                Instant.parse("2026-01-02T12:00:00Z"),false,"USD");
+        when(consultarPortafolio.ejecutar(eq(USUARIO),any(Actor.class)))
+                .thenReturn(new PortafolioResponse(USUARIO,List.of(position),new BigDecimal("375"),new BigDecimal("300"),
+                        new BigDecimal("75"),BigDecimal.ZERO,"USD",position.priceTimestamp(),false));
+        mockMvc.perform(get("/api/v1/portfolio/me?userId=99999").with(autenticado()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.userId").doesNotExist())
+                .andExpect(jsonPath("$.positions[0].userId").doesNotExist())
+                .andExpect(jsonPath("$.positions[0].symbol").value("AAPL"))
+                .andExpect(jsonPath("$.positions[0].marketValue").value(375))
+                .andExpect(jsonPath("$.totalValue").value(375));
+        org.mockito.Mockito.verify(consultarPortafolio).ejecutar(USUARIO,new Actor(USUARIO,false,false));
     }
 
     @Test

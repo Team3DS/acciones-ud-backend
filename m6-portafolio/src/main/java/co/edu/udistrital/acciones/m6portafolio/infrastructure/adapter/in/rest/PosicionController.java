@@ -170,6 +170,7 @@ public class PosicionController {
     @GetMapping("/{userId}")
     public List<PosicionResponse> listar(@PathVariable Long userId,
                                          @AuthenticationPrincipal AuthenticatedUser usuario) {
+        requireInternal(usuario);
         return listarPosiciones.ejecutar(userId, actor(usuario));
     }
 
@@ -191,7 +192,25 @@ public class PosicionController {
     @GetMapping("/{userId}/{symbol}")
     public PosicionResponse consultar(@PathVariable Long userId, @PathVariable String symbol,
                                       @AuthenticationPrincipal AuthenticatedUser usuario) {
+        requireInternal(usuario);
         return consultarPosicion.ejecutar(userId, symbol, actor(usuario));
+    }
+
+    @GetMapping("/me")
+    public List<PublicPortfolioView.Position> propias(@AuthenticationPrincipal AuthenticatedUser usuario) {
+        return listarPosiciones.ejecutar(usuario.userId(), new Actor(usuario.userId(), false, false))
+                .stream().map(PublicPortfolioView.Position::from).toList();
+    }
+
+    @GetMapping("/me/{symbol}")
+    public PublicPortfolioView.Position propia(@PathVariable String symbol, @AuthenticationPrincipal AuthenticatedUser usuario) {
+        return PublicPortfolioView.Position.from(consultarPosicion.ejecutar(usuario.userId(), symbol,
+                new Actor(usuario.userId(), false, false)));
+    }
+
+    private static void requireInternal(AuthenticatedUser usuario) {
+        if (!usuario.esSistema() && !"m5-ordenes-ejecucion".equals(usuario.issuer()))
+            throw new co.edu.udistrital.acciones.m6portafolio.application.exception.RecursoNoEncontradoException("Posición no encontrada");
     }
 
     private static Actor actor(AuthenticatedUser usuario) {

@@ -50,7 +50,7 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void reservarReduceElDisponibleYLiberarLoRestaura() {
         long userId = 5201L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 5201L, "EXE-5201", "AAPL", "20", "185.00");
 
         ResponseEntity<Map> reserva = reservar(token, userId, 520101L, "AAPL", "10", "clave-5201", null);
@@ -82,7 +82,7 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void liberarDosVecesResponde200SinDuplicarElMovimiento() {
         long userId = 5202L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 5202L, "EXE-5202", "TSLA", "10", "200.00");
         ResponseEntity<Map> reserva = reservar(token, userId, 520201L, "TSLA", "5", "clave-5202", null);
         long reservaId = idReserva(reserva);
@@ -101,7 +101,7 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void laClaveRepetidaDevuelveLaMismaReserva() {
         long userId = 5203L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 5203L, "EXE-5203", "MSFT", "20", "150.00");
 
         ResponseEntity<Map> primera = reservar(token, userId, 520301L, "MSFT", "5", "clave-5203", null);
@@ -117,7 +117,7 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void laClaveRepetidaConOtrosDatosResponde409() {
         long userId = 5208L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 5208L, "EXE-5208", "MSFT", "20", "150.00");
         reservar(token, userId, 520801L, "MSFT", "5", "clave-5208", null);
 
@@ -130,7 +130,7 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void unaOrdenDuplicadaConOtraClaveResponde409() {
         long userId = 5209L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 5209L, "EXE-5209", "MSFT", "20", "150.00");
         reservar(token, userId, 520901L, "MSFT", "5", "clave-5209", null);
 
@@ -144,7 +144,7 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void sinPosicionOSinDisponibleResponde422() {
         long userId = 5204L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
 
         ResponseEntity<Map> sinPosicion = reservar(token, userId, 520401L, "AAPL", "10",
                 "clave-5204-a", null);
@@ -159,12 +159,12 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unUsuarioAjenoResponde403YElSistemaPuedeReservar() {
+    void unUsuarioAjenoYElSistemaNoPuedenReservar() {
         long userId = 5205L;
-        String tokenDueno = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String tokenDueno = TokenTestFactory.coordinador(userId);
         comprar(tokenDueno, userId, 5205L, "EXE-5205", "NVDA", "10", "500.00");
 
-        String tokenAjeno = TokenTestFactory.token(5299L, "INVERSIONISTA");
+        String tokenAjeno = TokenTestFactory.coordinador(5299L);
         ResponseEntity<Map> ajena = reservar(tokenAjeno, userId, 520501L, "NVDA", "2",
                 "clave-5205-a", null);
         assertThat(ajena.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -174,14 +174,14 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
         ResponseEntity<Map> delSistema = reservar(tokenSistema, userId, 520502L, "NVDA", "3",
                 "clave-5205-b", null);
 
-        assertThat(delSistema.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(numero(posicion(tokenDueno, userId, "NVDA"), "reservedQuantity")).isEqualTo(3.0);
+        assertThat(delSistema.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(numero(posicion(tokenDueno, userId, "NVDA"), "reservedQuantity")).isZero();
     }
 
     @Test
     void lasClavesDelHeaderYDelCuerpoDebenCoincidir() {
         long userId = 5207L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 5207L, "EXE-5207", "AMD", "10", "120.00");
 
         ResponseEntity<Map> soloHeader = reservar(token, userId, 520701L, "AMD", "1",
@@ -204,7 +204,7 @@ class M6ReservasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void lasReservasConcurrentesNoSuperanElDisponible() throws Exception {
         long userId = 5206L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 5206L, "EXE-5206", "GOOG", "50", "100.00");
 
         ExecutorService ejecutor = Executors.newFixedThreadPool(10);

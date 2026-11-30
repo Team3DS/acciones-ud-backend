@@ -50,7 +50,15 @@ public class PortafolioController {
     @GetMapping("/{userId}")
     public PortafolioResponse consultar(@PathVariable Long userId,
                                         @AuthenticationPrincipal AuthenticatedUser usuario) {
+        if (!usuario.esSistema() && !"m5-ordenes-ejecucion".equals(usuario.issuer()))
+            throw new co.edu.udistrital.acciones.m6portafolio.application.exception.RecursoNoEncontradoException("Portafolio no encontrado");
         return consultarPortafolio.ejecutar(userId,
                 new Actor(usuario.userId(), usuario.esAdministrador(), usuario.esSistema()));
+    }
+
+    @GetMapping("/me")
+    public PublicPortfolioView propio(@AuthenticationPrincipal AuthenticatedUser usuario) {
+        return PublicPortfolioView.from(consultarPortafolio.ejecutar(usuario.userId(),
+                new Actor(usuario.userId(), false, false)));
     }
 }

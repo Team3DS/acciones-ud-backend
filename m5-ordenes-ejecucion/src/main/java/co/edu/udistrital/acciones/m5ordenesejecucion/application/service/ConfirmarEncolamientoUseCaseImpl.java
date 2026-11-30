@@ -18,6 +18,7 @@ public class ConfirmarEncolamientoUseCaseImpl implements ConfirmarEncolamientoUs
 
     private final OrdenRepositoryPort ordenRepository;
     private final HistorialEstadoOrdenRepositoryPort historialRepository;
+    private QueueOrderLifecycle queue;
 
     public ConfirmarEncolamientoUseCaseImpl(OrdenRepositoryPort ordenRepository,
                                              HistorialEstadoOrdenRepositoryPort historialRepository) {
@@ -25,19 +26,27 @@ public class ConfirmarEncolamientoUseCaseImpl implements ConfirmarEncolamientoUs
         this.historialRepository = historialRepository;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    public ConfirmarEncolamientoUseCaseImpl(OrdenRepositoryPort orders,HistorialEstadoOrdenRepositoryPort history,QueueOrderLifecycle queue){this(orders,history);this.queue=queue;}
+
     @Override
     public Orden ejecutar(Long ordenId, Long usuarioId) {
-        Orden orden = ordenRepository.findById(ordenId)
+        Orden orden = ordenRepository.findByIdForUpdate(ordenId)
                 .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada: " + ordenId));
 
         if (!orden.getUsuarioId().equals(usuarioId)) {
             throw new IllegalArgumentException("No tiene permisos para confirmar el encolamiento de esta orden");
         }
 
+        if(queue!=null){
+            queue.requireAvailable();
+            if(!queue.isManaged(ordenId))throw new co.edu.udistrital.acciones.m5ordenesejecucion.application.exception.ProteccionOrdenException(409,"LEGACY_QUEUE_RECONFIRMATION_REQUIRED","Esta orden fue creada antes de la actualización. Cancélala y crea una nueva orden después de iniciar sesión para validar el precio, la reserva y la autorización actuales.");
+        }
         if (!Boolean.TRUE.equals(orden.getRequiereEncolamiento())) {
             throw new IllegalStateException("La orden no requiere confirmación de encolamiento");
         }
 
+        if(orden.getConfirmadoEncolamientoEn()!=null)return orden;
         if (orden.getEstadoOrden() != EstadoOrden.PENDIENTE) {
             throw new IllegalStateException("Solo se puede confirmar encolamiento en estado PENDIENTE");
         }

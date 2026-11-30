@@ -8,7 +8,7 @@
     <artifactId>acciones-ud-backend</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>Acciones UD Backend - Microservices</name>
-    <description>Plataforma de Day Trading para el mercado colombiano - 8 Microservicios</description>
+    <description>Simulador de inversión USD de Acciones UD - 11 microservicios</description>
     <packaging>pom</packaging>
 
     <parent>
@@ -102,7 +102,10 @@
         <module>m5-ordenes-ejecucion</module>
         <module>m6-portafolio</module>
         <module>m8-notificaciones</module>
+        <module>m9-perfil</module>
         <module>m10-suscripciones-pagos</module>
+        <module>m11-reportes</module>
+        <module>m13-administracion</module>
     </modules>
 
     <dependencies>

@@ -141,7 +141,7 @@ class M6ValoracionIntegrationTest extends AbstractIntegrationTest {
 
     private static HttpHeaders cabeceras(long userId) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(TokenTestFactory.token(userId, "INVERSIONISTA"));
+        headers.setBearerAuth(TokenTestFactory.coordinador(userId));
         headers.setContentType(MediaType.APPLICATION_JSON);
         return headers;
     }
