@@ -58,6 +58,12 @@ services:
     ports: !reset []
     environment:
       - FRONTEND_URL=https://${DOMINIO}
+  m9-perfil:
+    ports: !reset []
+  m11-reportes:
+    ports: !reset []
+  m13-administracion:
+    ports: !reset []
 
 volumes:
   caddy-data:

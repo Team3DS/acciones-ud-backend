@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_USER: ${DB_USER:-acciones_ud}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-acciones_ud}
-      POSTGRES_MULTIPLE_DATABASES: identidad_db,fondos_db,catalogo_db,mercado_db,ordenes_db,portafolio_db,avisos_db,pagos_db
+      POSTGRES_MULTIPLE_DATABASES: identidad_db,fondos_db,catalogo_db,mercado_db,ordenes_db,portafolio_db,avisos_db,pagos_db,perfil_db,administracion_db
     ports:
       - "7001:5432"
     volumes:
@@ -64,6 +64,7 @@ services:
     ports:
       - "7005:8080"
     environment:
+      - JWT_SECRET=${JWT_SECRET}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - EUREKA_URL=http://eureka:8761/eureka
@@ -292,12 +293,14 @@ services:
       - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-acciones_ud}
       - EUREKA_URL=http://eureka:8761/eureka
       - RESEND_API_KEY=${RESEND_API_KEY}
+      - RESEND_READ_API_KEY=${RESEND_READ_API_KEY:-}
       - RESEND_FROM=${RESEND_FROM:-Acciones UD <noreply@accionesud.com>}
       - JWT_SECRET=${JWT_SECRET}
       - M8_MAIL_KEY=${M8_MAIL_KEY}
       - M8_SERVICE_TOKEN=${M8_SERVICE_TOKEN:-}
       - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://accionesud.site}
       - M8_MONTHLY_ENABLED=${M8_MONTHLY_ENABLED:-false}
+      - M8_DAILY_ENABLED=${M8_DAILY_ENABLED:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -343,6 +346,66 @@ services:
       timeout: 5s
       retries: 5
       start_period: 40s
+    restart: unless-stopped
+
+  m9-perfil:
+    build:
+      context: .
+      dockerfile: m9-perfil/Dockerfile
+    ports:
+      - "7014:8089"
+    environment:
+      - JWT_SECRET=${JWT_SECRET}
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=perfil_db
+      - DB_USER=${DB_USER:-acciones_ud}
+      - DB_PASSWORD=${DB_PASSWORD:-acciones_ud}
+      - M1_BASE_URL=http://m1-identidad:8081
+      - M3_BASE_URL=http://m3-catalogo-mercados:8083
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  m11-reportes:
+    build:
+      context: .
+      dockerfile: m11-reportes/Dockerfile
+    ports:
+      - "7015:8091"
+    environment:
+      - JWT_SECRET=${JWT_SECRET}
+      - M1_BASE_URL=http://m1-identidad:8081
+      - M3_BASE_URL=http://m3-catalogo-mercados:8083
+      - M5_BASE_URL=http://m5-ordenes-ejecucion:8085
+      - M6_BASE_URL=http://m6-portafolio:8086
+    depends_on:
+      - m1-identidad
+      - m3-catalogo-mercados
+      - m5-ordenes-ejecucion
+      - m6-portafolio
+    restart: unless-stopped
+
+  m13-administracion:
+    build:
+      context: .
+      dockerfile: m13-administracion/Dockerfile
+    ports:
+      - "7016:8093"
+    environment:
+      - JWT_SECRET=${JWT_SECRET}
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=administracion_db
+      - DB_USER=${DB_USER:-acciones_ud}
+      - DB_PASSWORD=${DB_PASSWORD:-acciones_ud}
+      - M1_BASE_URL=http://m1-identidad:8081
+      - M3_BASE_URL=http://m3-catalogo-mercados:8083
+      - M5_BASE_URL=http://m5-ordenes-ejecucion:8085
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
