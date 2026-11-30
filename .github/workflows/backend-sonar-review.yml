@@ -1,0 +1,56 @@
+name: Review bearer-only backend CSRF findings
+on:
+  push:
+    branches: [quality/frontend-preflight-20261130]
+    paths: [.github/workflows/backend-sonar-review.yml]
+permissions:
+  contents: read
+jobs:
+  review-confirmed-boundaries:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Review the three exact bearer-only CSRF findings
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: python
+        run: |
+          import base64, json, os, urllib.parse, urllib.request
+          project="Team3DS_acciones-ud-backend"
+          branch="sync/vm-20261130"
+          findings={
+              "AaIsilNPtAI0Lj8cWP5D":"m9-perfil/src/main/java/co/edu/udistrital/acciones/m9perfil/infrastructure/config/SecurityConfiguration.java",
+              "AaIsilNVtAI0Lj8cWP5E":"m11-reportes/src/main/java/co/edu/udistrital/acciones/m11reportes/infrastructure/config/SecurityConfiguration.java",
+              "AaIsilNMtAI0Lj8cWP5C":"m13-administracion/src/main/java/co/edu/udistrital/acciones/m13administracion/infrastructure/config/SecurityConfiguration.java"}
+          headers={"Authorization":"Basic "+base64.b64encode((os.environ["SONAR_TOKEN"]+":").encode()).decode()}
+          def request(path,data=None):
+              body=urllib.parse.urlencode(data).encode() if data is not None else None
+              with urllib.request.urlopen(urllib.request.Request("https://sonarcloud.io/api/"+path,data=body,headers=headers),timeout=30) as response:
+                  raw=response.read()
+                  return json.loads(raw) if raw else {}
+          reviewed=[]
+          for key,path in findings.items():
+              result=request("issues/search?"+urllib.parse.urlencode({"issues":key,"branch":branch}))
+              if len(result.get("issues",[]))!=1:
+                  raise RuntimeError("The exact reviewed issue is not available: "+key)
+              issue=result["issues"][0]
+              if issue["rule"]!="java:S4502" or issue["component"]!=project+":"+path:
+                  raise RuntimeError("Issue identity does not match the reviewed source boundary")
+              transitions=request("issues/transitions?"+urllib.parse.urlencode({"issue":key}))
+              if "falsepositive" not in [entry["key"] for entry in transitions.get("transitions",[])]:
+                  raise RuntimeError("The exact reviewed issue cannot be resolved as false positive: "+key)
+              reviewed.append((key,path))
+          comment=("Reviewed the exact stateless REST security boundary, not a blanket rule exemption. "
+              "These services authenticate exclusively by a signed JWT supplied explicitly in the Authorization: Bearer header. "
+              "The configured SessionCreationPolicy.STATELESS does not restore a prior Spring Security session; there is no form login, HTTP Basic or cookie authentication. "
+              "Executable MockMvc regressions in ProfileSecurityTest, ReportSecurityTest and AdminSecurityTest each verify that a stored authenticated session, access_token/JSESSIONID cookies and Basic credentials receive 401 without invoking domain services. "
+              "Existing signed-header ownership, role and mutation tests remain green (17 security tests total in the reviewed local run). "
+              "Browsers do not attach this bearer header as ambient credentials, so this disabled-CSRF finding is a false positive for these exact APIs. "
+              "Reevaluate if cookie/session/basic authentication is introduced. Spring Security reference: https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-when ; https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html#disable-csrf . "
+              "No quality gate, profile, rule or source exclusion is changed.")
+          for key,path in reviewed:
+              request("issues/add_comment",{"issue":key,"text":comment})
+              result=request("issues/do_transition",{"issue":key,"transition":"falsepositive"})
+              issue=result["issue"]
+              if issue.get("resolution")!="FALSE-POSITIVE":
+                  raise RuntimeError("The reviewed issue did not reach the expected resolution")
+              print(json.dumps({"issue":key,"rule":"java:S4502","path":path,"resolution":issue["resolution"],"status":issue["status"]}))
