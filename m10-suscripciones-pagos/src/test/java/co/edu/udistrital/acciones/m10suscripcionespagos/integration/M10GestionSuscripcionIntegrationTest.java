@@ -115,16 +115,28 @@ class M10GestionSuscripcionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void cancelarLaSuscripcionDeOtroUsuarioResponde403() {
+    void cancelarLaSuscripcionDeOtroUsuarioResponde404() {
         Long id = insertar(USUARIO, MENSUAL, "ACTIVA", false);
 
-        assertThat(cancelar(id, OTRO).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(cancelar(id, OTRO).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         STRIPE.verify(0, postRequestedFor(urlPathEqualTo("/v1/subscriptions/" + SUB)));
     }
 
     @Test
     void cancelarUnaSuscripcionInexistenteResponde404() {
         assertThat(cancelar(99999999L, USUARIO).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void numericMalformedAndUnknownUuidNeverReachStripe() {
+        Long id = insertar(USUARIO, MENSUAL, "ACTIVA", false);
+        for (String reference : java.util.List.of(id.toString(), "invalid", "01951c77-2e20-7000-8000-000000000099")) {
+            var response = rest.exchange("/api/v1/subscriptions/" + reference + "/cancel", HttpMethod.POST,
+                    new HttpEntity<>(jwt(USUARIO)), String.class);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        }
+        STRIPE.verify(0, postRequestedFor(urlPathEqualTo("/v1/subscriptions/" + SUB)));
+        assertThat(columnaBool("cancelar_al_final", id)).isFalse();
     }
 
     @Test
@@ -233,15 +245,20 @@ class M10GestionSuscripcionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private ResponseEntity<String> cancelar(long id, long userId) {
-        return rest.exchange("/api/v1/subscriptions/" + id + "/cancel", HttpMethod.POST,
+        return rest.exchange("/api/v1/subscriptions/" + publicId(id) + "/cancel", HttpMethod.POST,
                 new HttpEntity<>(jwt(userId)), String.class);
     }
 
     private ResponseEntity<String> cambiar(long id, String intervalo, long userId) {
         HttpHeaders headers = jwt(userId);
         headers.setContentType(MediaType.APPLICATION_JSON);
-        return rest.exchange("/api/v1/subscriptions/" + id + "/change-plan", HttpMethod.POST,
+        return rest.exchange("/api/v1/subscriptions/" + publicId(id) + "/change-plan", HttpMethod.POST,
                 new HttpEntity<>("{\"interval\":\"" + intervalo + "\"}", headers), String.class);
+    }
+
+    private String publicId(long id) {
+        var references = jdbc.queryForList("SELECT public_id::text FROM suscripcion WHERE id=?", String.class, id);
+        return references.isEmpty() ? "01951c77-2e20-7000-8000-000000000099" : references.getFirst();
     }
 
     private static HttpHeaders jwt(long userId) {

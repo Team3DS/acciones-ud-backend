@@ -18,7 +18,10 @@ public record CotizacionResponse(
         BigDecimal high,
         BigDecimal low,
         BigDecimal open,
-        BigDecimal prevClose) {
+        BigDecimal prevClose,
+        BigDecimal spread,
+        BigDecimal marketCap,
+        String source) {
 
     public static CotizacionResponse from(Cotizacion cotizacion) {
         return new CotizacionResponse(
@@ -33,7 +36,10 @@ public record CotizacionResponse(
                 cotizacion.high(),
                 cotizacion.low(),
                 cotizacion.open(),
-                cotizacion.prevClose()
+                cotizacion.prevClose(),
+                cotizacion.spread(),
+                cotizacion.marketCap(),
+                cotizacion.source()
         );
     }
 }

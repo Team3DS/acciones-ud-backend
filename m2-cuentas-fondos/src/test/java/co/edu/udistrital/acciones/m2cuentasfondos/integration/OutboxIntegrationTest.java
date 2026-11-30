@@ -69,7 +69,9 @@ class OutboxIntegrationTest extends AbstractIntegrationTest {
                 Map.class);
 
         assertThat(deposito.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        long movementId = ((Number) deposito.getBody().get("movementId")).longValue();
+        UUID publicMovementId = UUID.fromString((String) deposito.getBody().get("movementId"));
+        assertThat(publicMovementId.version()).isEqualTo(7);
+        long movementId = jdbcTemplate.queryForObject("SELECT id FROM movimiento WHERE public_id=?",Long.class,publicMovementId);
 
         Message mensaje = esperarMensaje(correlacion);
         Map<String, Object> sobre = objectMapper.readValue(mensaje.getBody(), Map.class);

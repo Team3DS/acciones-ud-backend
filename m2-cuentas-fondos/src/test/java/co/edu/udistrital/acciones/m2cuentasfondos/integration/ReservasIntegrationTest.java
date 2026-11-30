@@ -87,7 +87,7 @@ class ReservasIntegrationTest extends AbstractIntegrationTest {
         assertThat(consulta.getBody().get("status")).isEqualTo("PENDING");
         assertThat(numero(consulta.getBody().get("reserved"))).isEqualByComparingTo("100.00");
 
-        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/" + userId + "/balance",
+        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/me/balance",
                 HttpMethod.GET, new HttpEntity<>(cabeceras(userId, "INVERSIONISTA")), Map.class);
 
         assertThat(numero(saldo.getBody().get("available"))).isEqualByComparingTo("400.00");
@@ -232,7 +232,7 @@ class ReservasIntegrationTest extends AbstractIntegrationTest {
             ejecutor.shutdownNow();
         }
 
-        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/" + userId + "/balance",
+        ResponseEntity<Map> saldo = rest.exchange("/api/v1/accounts/me/balance",
                 HttpMethod.GET, new HttpEntity<>(cabeceras(userId, "INVERSIONISTA")), Map.class);
 
         assertThat(numero(saldo.getBody().get("available"))).isEqualByComparingTo("0.00");

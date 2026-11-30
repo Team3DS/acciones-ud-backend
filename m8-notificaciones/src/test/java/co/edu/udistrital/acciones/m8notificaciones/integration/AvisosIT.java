@@ -180,7 +180,7 @@ class AvisosIT extends IntegrationSupport {
     @Test
     void aislaLecturaYMarcadoEntreUsuarios() throws Exception {
         events.procesar(event("m5.orden.creada", Map.of("userId", 1)));
-        long id = jdbc.queryForObject("SELECT id FROM notificacion", Long.class);
+        String id = jdbc.queryForObject("SELECT public_id::text FROM notificacion", String.class);
         mvc.perform(
                         org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
                                         "/api/v1/notifications")
@@ -438,7 +438,8 @@ class AvisosIT extends IntegrationSupport {
 
     @Test
     void alertasDeOtroUsuarioNoSeListanNiSeEliminan() throws Exception {
-        long id = crearAlerta("key").id();
+        crearAlerta("key");
+        String id = jdbc.queryForObject("SELECT public_id::text FROM alerta_precio", String.class);
         mvc.perform(
                         org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
                                         "/api/v1/alerts/price")
@@ -516,7 +517,7 @@ class AvisosIT extends IntegrationSupport {
                                         YearMonth.now(java.time.Clock.systemUTC())))
                 .isInstanceOf(AvisoException.class);
         HTTP.stubFor(
-                get(urlPathMatching("/internal/reports/monthly/[0-9]+"))
+                get(urlPathMatching("/internal/reports/users/[0-9]+/monthly"))
                         .willReturn(
                                 aResponse()
                                         .withHeader("Content-Type", "application/json")
@@ -685,7 +686,7 @@ class AvisosIT extends IntegrationSupport {
                             .baselineVersion("1")
                             .locations("classpath:db/migration")
                             .load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(4);
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT mensaje FROM " + schema + ".notificacion WHERE id=1",
@@ -720,7 +721,7 @@ class AvisosIT extends IntegrationSupport {
                                                 + enabled
                                                 + "}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(20));
+                .andExpect(jsonPath("$.length()").value(22));
     }
 
     private co.edu.udistrital.acciones.m8notificaciones.domain.AlertaPrecio crearAlerta(

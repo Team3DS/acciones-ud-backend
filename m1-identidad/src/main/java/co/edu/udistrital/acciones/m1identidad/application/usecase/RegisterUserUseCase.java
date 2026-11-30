@@ -21,6 +21,9 @@ public class RegisterUserUseCase {
         if (userRepository.existsByCorreo(user.getCorreo())) {
             throw new IllegalArgumentException("Correo ya registrado");
         }
+        if (userRepository.existsByNumeroDocumentoHash(user.getNumeroDocumentoHash())) {
+            throw new IllegalArgumentException("El documento ya está vinculado a una cuenta");
+        }
         user.setCreadoEn(OffsetDateTime.now());
         user.setActualizadoEn(OffsetDateTime.now());
         user.setPoliticaAceptadaEn(OffsetDateTime.now());

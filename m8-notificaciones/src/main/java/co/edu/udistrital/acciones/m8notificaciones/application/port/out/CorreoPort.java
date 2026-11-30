@@ -6,4 +6,6 @@ import java.util.UUID;
 
 public interface CorreoPort {
     String enviar(UUID id, Correo correo);
+
+    String messageId(String providerId);
 }

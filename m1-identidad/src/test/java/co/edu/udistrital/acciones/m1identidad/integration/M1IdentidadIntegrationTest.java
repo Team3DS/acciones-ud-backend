@@ -106,7 +106,7 @@ class M1IdentidadIntegrationTest {
                 "correo", correo,
                 "password", password,
                 "nivelInversionista", "AVANZADO",
-                "celular", "3001234567"
+                "celular", "3001234567", "aceptoPoliticaDatos", true
         );
         ResponseEntity<Map> registerResp = rest.postForEntity("/api/v1/auth/register", new HttpEntity<>(registerReq, headers), Map.class);
         assertEquals(HttpStatus.OK, registerResp.getStatusCode());

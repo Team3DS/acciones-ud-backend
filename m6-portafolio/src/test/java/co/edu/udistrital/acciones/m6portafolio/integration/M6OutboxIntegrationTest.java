@@ -60,7 +60,7 @@ class M6OutboxIntegrationTest extends AbstractIntegrationTest {
         try {
             long userId = 6101L;
             String correlacion = "corr-outbox-6101";
-            String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+            String token = TokenTestFactory.coordinador(userId);
             HttpHeaders cabeceras = cabeceras(token);
             cabeceras.set(CorrelationIdFilter.HEADER, correlacion);
 

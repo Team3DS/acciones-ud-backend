@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public interface OrdenRepositoryPort {
     Optional<Orden> findById(Long id);
+    default Optional<Orden> findByIdForUpdate(Long id){return findById(id);}
     Optional<Orden> findByClientOrderId(UUID clientOrderId);
     Optional<Orden> findByBrokerOrderId(String brokerOrderId);
     List<Orden> findByUsuarioId(Long usuarioId);

@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.lang.reflect.Field;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -24,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,7 +53,8 @@ class AuthControllerTest {
         user.setCorreo("juan@test.com");
         setId(user, 1L);
 
-        when(service.register(req)).thenReturn(user);
+        when(service.registerAndRequestVerification(req)).thenReturn(Map.of("id", 1L, "userId", 1L,
+                "correo", "juan@test.com", "requiresMfa", true, "expiresAt", "2026-11-29T22:05:00Z"));
 
         ResponseEntity<?> response = controller.register(req);
 
@@ -60,6 +63,9 @@ class AuthControllerTest {
         assertNotNull(body);
         assertEquals(1L, body.get("id"));
         assertEquals("juan@test.com", body.get("correo"));
+        assertEquals(1L, body.get("userId"));
+        assertEquals(true, body.get("requiresMfa"));
+        assertNull(body.get("accessToken"));
     }
 
     @Test
@@ -119,8 +125,7 @@ class AuthControllerTest {
     void refreshReturns200WhenTokenValid() {
         RefreshRequest req = new RefreshRequest(42L, "valid-refresh");
 
-        when(refreshTokenService.get(42L)).thenReturn("valid-refresh");
-        when(jwtService.generateAccessToken(42L)).thenReturn("new-access-token");
+        when(service.refresh(42L, "valid-refresh")).thenReturn(Optional.of("new-access-token"));
 
         ResponseEntity<?> response = controller.refresh(req);
 
@@ -133,7 +138,7 @@ class AuthControllerTest {
     void refreshReturns401WhenTokenInvalid() {
         RefreshRequest req = new RefreshRequest(42L, "wrong-refresh");
 
-        when(refreshTokenService.get(42L)).thenReturn("valid-refresh");
+        when(service.refresh(42L, "wrong-refresh")).thenReturn(Optional.empty());
 
         ResponseEntity<?> response = controller.refresh(req);
 
@@ -146,7 +151,7 @@ class AuthControllerTest {
     void refreshReturns401WhenTokenMissing() {
         RefreshRequest req = new RefreshRequest(42L, "any-refresh");
 
-        when(refreshTokenService.get(42L)).thenReturn(null);
+        when(service.refresh(42L, "any-refresh")).thenReturn(Optional.empty());
 
         ResponseEntity<?> response = controller.refresh(req);
 
@@ -158,6 +163,7 @@ class AuthControllerTest {
     @Test
     void logoutReturns200AndDelegatesToService() {
         RefreshRequest req = new RefreshRequest(1L, "refresh-token");
+        when(refreshTokenService.get(1L)).thenReturn("refresh-token");
 
         ResponseEntity<?> response = controller.logout(req);
 
@@ -165,6 +171,35 @@ class AuthControllerTest {
         Map<?, ?> body = (Map<?, ?>) response.getBody();
         assertEquals("Logged out", body.get("message"));
         verify(service).logout(1L);
+    }
+
+    @Test
+    void logoutReturns401ForAnotherUsersRefreshTokenWithoutRevoking() {
+        when(refreshTokenService.get(42L)).thenReturn("token-of-user-42");
+
+        ResponseEntity<?> response = controller.logout(new RefreshRequest(42L, "token-of-user-1"));
+
+        assertEquals(401, response.getStatusCode().value());
+        assertEquals("invalid refresh", ((Map<?, ?>) response.getBody()).get("error"));
+        verifyNoInteractions(service, jwtService);
+    }
+
+    @Test
+    void logoutReturns401ForUnknownOrExpiredRefreshTokenWithoutRevoking() {
+        ResponseEntity<?> response = controller.logout(new RefreshRequest(42L, "expired-token"));
+
+        assertEquals(401, response.getStatusCode().value());
+        verifyNoInteractions(service, jwtService);
+    }
+
+    @Test
+    void logoutReturns401ForMissingTokenOrUserWithoutLookingUpSession() {
+        assertEquals(401, controller.logout(new RefreshRequest(42L, null)).getStatusCode().value());
+        assertEquals(401, controller.logout(new RefreshRequest(42L, " ")).getStatusCode().value());
+        assertEquals(401, controller.logout(new RefreshRequest(null, "token")).getStatusCode().value());
+        assertEquals(401, controller.logout(new RefreshRequest(0L, "token")).getStatusCode().value());
+
+        verifyNoInteractions(service, jwtService, refreshTokenService);
     }
 
     private void setId(User user, Long id) throws Exception {

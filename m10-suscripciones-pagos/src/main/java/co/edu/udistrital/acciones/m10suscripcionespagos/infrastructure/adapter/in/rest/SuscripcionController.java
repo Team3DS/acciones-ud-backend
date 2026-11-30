@@ -1,7 +1,5 @@
 package co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.adapter.in.rest;
 
-import co.edu.udistrital.acciones.m10suscripcionespagos.application.dto.CheckoutResponse;
-import co.edu.udistrital.acciones.m10suscripcionespagos.application.dto.MiSuscripcionResponse;
 import co.edu.udistrital.acciones.m10suscripcionespagos.application.dto.ResultadoCheckout;
 import co.edu.udistrital.acciones.m10suscripcionespagos.application.dto.SolicitudSuscripcion;
 import co.edu.udistrital.acciones.m10suscripcionespagos.application.dto.SuscripcionResponse;
@@ -11,6 +9,8 @@ import co.edu.udistrital.acciones.m10suscripcionespagos.application.usecase.Cons
 import co.edu.udistrital.acciones.m10suscripcionespagos.application.usecase.IniciarSuscripcionUseCase;
 import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.config.OpenApiConfig;
 import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.security.UsuarioAutenticado;
+import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.publicid.PublicBillingIds;
+import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.publicid.PublicBillingResponses;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -45,15 +45,17 @@ public class SuscripcionController {
     private final IniciarSuscripcionUseCase iniciarSuscripcion;
     private final CancelarSuscripcionUseCase cancelarSuscripcion;
     private final CambiarIntervaloUseCase cambiarIntervalo;
+    private final PublicBillingIds publicIds;
 
     public SuscripcionController(ConsultarMiSuscripcionUseCase consultarMiSuscripcion,
                                  IniciarSuscripcionUseCase iniciarSuscripcion,
                                  CancelarSuscripcionUseCase cancelarSuscripcion,
-                                 CambiarIntervaloUseCase cambiarIntervalo) {
+                                 CambiarIntervaloUseCase cambiarIntervalo, PublicBillingIds publicIds) {
         this.consultarMiSuscripcion = consultarMiSuscripcion;
         this.iniciarSuscripcion = iniciarSuscripcion;
         this.cancelarSuscripcion = cancelarSuscripcion;
         this.cambiarIntervalo = cambiarIntervalo;
+        this.publicIds = publicIds;
     }
 
     @Operation(summary = "Inicia la suscripcion premium",
@@ -61,10 +63,10 @@ public class SuscripcionController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Sesion de checkout creada",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = CheckoutResponse.class))),
+                            schema = @Schema(implementation = PublicBillingResponses.Checkout.class))),
             @ApiResponse(responseCode = "200", description = "Sesion de checkout reutilizada",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = CheckoutResponse.class))),
+                            schema = @Schema(implementation = PublicBillingResponses.Checkout.class))),
             @ApiResponse(responseCode = "400", description = "Solicitud invalida",
                     content = @Content(mediaType = PROBLEMA,
                             schema = @Schema(implementation = ProblemDetail.class))),
@@ -79,7 +81,7 @@ public class SuscripcionController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     })
     @PostMapping
-    public ResponseEntity<CheckoutResponse> iniciar(
+    public ResponseEntity<PublicBillingResponses.Checkout> iniciar(
             @AuthenticationPrincipal UsuarioAutenticado usuario,
             @Parameter(description = "Clave de idempotencia de 1 a 64 caracteres")
             @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -87,7 +89,7 @@ public class SuscripcionController {
         ResultadoCheckout resultado = iniciarSuscripcion.ejecutar(
                 usuario.userId(), idempotencyKey, solicitud.interval());
         HttpStatus estado = resultado.reutilizada() ? HttpStatus.OK : HttpStatus.CREATED;
-        return ResponseEntity.status(estado).body(CheckoutResponse.de(resultado.sesion()));
+        return ResponseEntity.status(estado).body(publicIds.checkout(resultado.sesion(), usuario.userId()));
     }
 
     @Operation(summary = "Consulta la suscripcion del usuario autenticado",
@@ -95,14 +97,14 @@ public class SuscripcionController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Estado de la suscripcion",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = MiSuscripcionResponse.class))),
+                            schema = @Schema(implementation = PublicBillingResponses.Mine.class))),
             @ApiResponse(responseCode = "401", description = "Token ausente o invalido",
                     content = @Content(mediaType = PROBLEMA,
                             schema = @Schema(implementation = ProblemDetail.class)))
     })
     @GetMapping("/me")
-    public MiSuscripcionResponse miSuscripcion(@AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return consultarMiSuscripcion.ejecutar(usuario.userId());
+    public PublicBillingResponses.Mine miSuscripcion(@AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return publicIds.mine(consultarMiSuscripcion.ejecutar(usuario.userId()), usuario.userId());
     }
 
     @Operation(summary = "Programa la cancelacion de la suscripcion",
@@ -110,14 +112,11 @@ public class SuscripcionController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Cancelacion programada",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = SuscripcionResponse.class))),
+                            schema = @Schema(implementation = PublicBillingResponses.Subscription.class))),
             @ApiResponse(responseCode = "401", description = "Token ausente o invalido",
                     content = @Content(mediaType = PROBLEMA,
                             schema = @Schema(implementation = ProblemDetail.class))),
-            @ApiResponse(responseCode = "403", description = "La suscripcion es de otro usuario",
-                    content = @Content(mediaType = PROBLEMA,
-                            schema = @Schema(implementation = ProblemDetail.class))),
-            @ApiResponse(responseCode = "404", description = "La suscripcion no existe",
+            @ApiResponse(responseCode = "404", description = "La suscripcion no existe o no pertenece al usuario",
                     content = @Content(mediaType = PROBLEMA,
                             schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "409", description = "Estado que no permite cancelar",
@@ -128,9 +127,10 @@ public class SuscripcionController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     })
     @PostMapping("/{id}/cancel")
-    public SuscripcionResponse cancelar(@AuthenticationPrincipal UsuarioAutenticado usuario,
-                                        @PathVariable Long id) {
-        return SuscripcionResponse.de(cancelarSuscripcion.ejecutar(usuario.userId(), id));
+    public PublicBillingResponses.Subscription cancelar(@AuthenticationPrincipal UsuarioAutenticado usuario,
+                                        @PathVariable String id) {
+        long internalId = publicIds.ownedSubscription(id, usuario.userId());
+        return publicIds.subscription(SuscripcionResponse.de(cancelarSuscripcion.ejecutar(usuario.userId(), internalId)), usuario.userId());
     }
 
     @Operation(summary = "Cambia entre el intervalo mensual y el anual",
@@ -138,14 +138,11 @@ public class SuscripcionController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Intervalo actualizado o ya solicitado",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = SuscripcionResponse.class))),
-            @ApiResponse(responseCode = "404", description = "La suscripcion no existe",
+                            schema = @Schema(implementation = PublicBillingResponses.Subscription.class))),
+            @ApiResponse(responseCode = "404", description = "La suscripcion no existe o no pertenece al usuario",
                     content = @Content(mediaType = PROBLEMA,
                             schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "400", description = "Intervalo invalido",
-                    content = @Content(mediaType = PROBLEMA,
-                            schema = @Schema(implementation = ProblemDetail.class))),
-            @ApiResponse(responseCode = "403", description = "La suscripcion es de otro usuario",
                     content = @Content(mediaType = PROBLEMA,
                             schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "503", description = "Stripe no disponible o catalogo inconsistente",
@@ -159,10 +156,11 @@ public class SuscripcionController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     })
     @PostMapping("/{id}/change-plan")
-    public SuscripcionResponse cambiarIntervalo(@AuthenticationPrincipal UsuarioAutenticado usuario,
-                                                @PathVariable Long id,
+    public PublicBillingResponses.Subscription cambiarIntervalo(@AuthenticationPrincipal UsuarioAutenticado usuario,
+                                                @PathVariable String id,
                                                 @Valid @RequestBody SolicitudSuscripcion solicitud) {
-        return SuscripcionResponse.de(
-                cambiarIntervalo.ejecutar(usuario.userId(), id, solicitud.interval()));
+        long internalId = publicIds.ownedSubscription(id, usuario.userId());
+        return publicIds.subscription(SuscripcionResponse.de(
+                cambiarIntervalo.ejecutar(usuario.userId(), internalId, solicitud.interval())), usuario.userId());
     }
 }

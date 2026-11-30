@@ -58,7 +58,7 @@ class M6MercadoIntegrationTest extends AbstractIntegrationTest {
     @Test
     void elPortafolioUsaLaCotizacionVivaDeM4() {
         long userId = 6701L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, "ORD-6701", "EXE-6701");
         MERCADO.stubFor(get(urlPathEqualTo("/api/v1/quotes/latest"))
                 .withQueryParam("symbols", equalTo("AAPL"))
@@ -79,7 +79,7 @@ class M6MercadoIntegrationTest extends AbstractIntegrationTest {
     @Test
     void conservaElPrecioGuardadoConStaleCuandoM4Falla() {
         long userId = 6702L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, "ORD-6702", "EXE-6702");
         MERCADO.stubFor(get(urlPathEqualTo("/api/v1/quotes/latest"))
                 .willReturn(aResponse().withStatus(500)));
@@ -94,7 +94,7 @@ class M6MercadoIntegrationTest extends AbstractIntegrationTest {
     @Test
     void unErrorClienteEnElLoteConsultaCadaSimboloPorSeparado() {
         long userId = 6703L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, "ORD-6703", "EXE-6703");
         MERCADO.stubFor(get(urlPathEqualTo("/api/v1/quotes/latest"))
                 .willReturn(aResponse().withStatus(404)));

@@ -79,14 +79,21 @@ public class ProcesarEjecucionUseCaseImpl implements ProcesarEjecucionUseCase {
         // 2. Buscar la orden asociada
         Orden orden = null;
         if (comando.ordenId() != null) {
-            orden = ordenRepository.findById(comando.ordenId()).orElse(null);
+            orden = ordenRepository.findByIdForUpdate(comando.ordenId()).orElse(null);
         }
+        boolean rowLocked=orden!=null;
         if (orden == null && comando.brokerOrderId() != null) {
             orden = ordenRepository.findByBrokerOrderId(comando.brokerOrderId()).orElse(null);
         }
         if (orden == null) {
             throw new IllegalArgumentException("No se encontró orden para ejecución: " + comando.brokerExecutionId());
         }
+        if(!rowLocked)orden=ordenRepository.findByIdForUpdate(orden.getId()).orElseThrow();
+        existente=ejecucionRepository.findByBrokerExecutionId(comando.brokerExecutionId());
+        if(existente.isPresent())return existente.get();
+        if(orden.getBrokerOrderId()!=null && orden.getBrokerOrderId().startsWith(co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.AlpacaOrderPort.PREFIJO_SIMULADO) && !orden.esEjecutable())
+            throw new IllegalStateException("La orden dejó de estar activa antes de la ejecución simulada");
+        if(comando.brokerOrderId()!=null && orden.getBrokerOrderId()!=null && orden.getBrokerOrderId().startsWith(co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.AlpacaOrderPort.PREFIJO_PENDIENTE))orden.setBrokerOrderId(comando.brokerOrderId());
 
         // 3. Determinar comisión
         BigDecimal comision = comando.comision();
@@ -119,6 +126,8 @@ public class ProcesarEjecucionUseCaseImpl implements ProcesarEjecucionUseCase {
         EstadoOrden nuevoEstado = (ejecutadoTotal >= orden.getCantidad())
                 ? EstadoOrden.EJECUTADA
                 : EstadoOrden.PARCIALMENTE_EJECUTADA;
+        boolean finalExecution = nuevoEstado == EstadoOrden.EJECUTADA;
+        Integer expectedExecutionCount = finalExecution ? previas.size() : null;
 
         orden.setEstadoOrden(nuevoEstado);
         orden.setActualizadaEn(Instant.now());
@@ -129,7 +138,7 @@ public class ProcesarEjecucionUseCaseImpl implements ProcesarEjecucionUseCase {
                 "Ejecución registrada (Fill: " + comando.brokerExecutionId() + ", Qty: " + comando.cantidad() + ")"));
 
         // 5. Coordinar con M2 y M6
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = EventosOrden.idEjecucion(orden.getId(), comando.brokerExecutionId());
         try {
             if (orden.getLadoOrden() == LadoOrden.COMPRA) {
                 // Confirmar reserva en M2
@@ -137,7 +146,8 @@ public class ProcesarEjecucionUseCaseImpl implements ProcesarEjecucionUseCase {
                     BigDecimal montoTotalEjecucion = comando.precioEjecucion()
                             .multiply(BigDecimal.valueOf(comando.cantidad()))
                             .add(comision);
-                    fondosClient.confirmarReserva(orden.getReservaFondosId(), comando.brokerExecutionId(), montoTotalEjecucion);
+                    fondosClient.confirmarReserva(orden.getReservaFondosId(), orden.getUsuarioId(), comando.brokerExecutionId(),
+                            montoTotalEjecucion, finalExecution, expectedExecutionCount);
                     confirmacionRepository.save(new ConfirmacionEjecucion(
                             ejecucion.getId(), ServicioParticipante.FONDOS, null, Instant.now()));
                 }
@@ -187,7 +197,7 @@ public class ProcesarEjecucionUseCaseImpl implements ProcesarEjecucionUseCase {
         }
 
         // 6. Registrar en Outbox y publicar evento
-        registrarOutboxEjecutada(eventId, comando.brokerExecutionId(), ejecucion, orden);
+        registrarOutboxEjecutada(eventId, comando.brokerExecutionId(), ejecucion, orden, finalExecution, expectedExecutionCount);
         publicador.publicarOrdenEjecutada(
                 eventId,
                 comando.brokerExecutionId(),
@@ -198,19 +208,22 @@ public class ProcesarEjecucionUseCaseImpl implements ProcesarEjecucionUseCase {
                 ejecucion.getCantidad(),
                 ejecucion.getPrecioEjecucion(),
                 ejecucion.getComision(),
-                ejecutadaEn
+                ejecutadaEn,
+                finalExecution,
+                expectedExecutionCount
         );
 
         return ejecucion;
     }
 
     /** Guarda en el outbox el evento OrdenEjecutada con el mismo sobre y eventId que el publicador directo. */
-    private void registrarOutboxEjecutada(UUID eventId, String executionId, EjecucionOrden ejecucion, Orden orden) {
+    private void registrarOutboxEjecutada(UUID eventId, String executionId, EjecucionOrden ejecucion, Orden orden,
+                                         boolean finalExecution, Integer expectedExecutionCount) {
         try {
             Map<String, Object> carga = EventosOrden.sobre(eventId, EventosOrden.ORDEN_EJECUTADA, orden.getId(),
                     EventosOrden.ejecutada(executionId, orden.getId(), orden.getUsuarioId(), orden.getTicker(),
                             orden.getLadoOrden().name(), ejecucion.getCantidad(), ejecucion.getPrecioEjecucion(),
-                            ejecucion.getComision(), ejecucion.getEjecutadaEn()));
+                            ejecucion.getComision(), ejecucion.getEjecutadaEn(), finalExecution, expectedExecutionCount));
             String json = objectMapper.writeValueAsString(carga);
             outboxRepository.save(OutboxEvento.crear("EJECUCION_ORDEN", String.valueOf(ejecucion.getId()), "OrdenEjecutada", json));
         } catch (Exception ignored) {

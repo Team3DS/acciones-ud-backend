@@ -35,7 +35,7 @@ class JwtServiceRolesTest {
     }
 
     @Test
-    void todoUsuarioEsInversionista() {
+    void usuarioSinAsignacionesEsInversionista() {
         UsuarioRolJpaRepository roles = mock(UsuarioRolJpaRepository.class);
         when(roles.findRolesByUsuarioId(7L)).thenReturn(List.of());
 
@@ -45,13 +45,57 @@ class JwtServiceRolesTest {
     }
 
     @Test
-    void incluyeLosRolesAsignadosEnUsuarioRol() {
+    void administradorNoRecibeRolDeInversionista() {
         UsuarioRolJpaRepository roles = mock(UsuarioRolJpaRepository.class);
         when(roles.findRolesByUsuarioId(1L)).thenReturn(List.of("ADMINISTRADOR"));
 
         String token = new JwtService(propiedades(), roles).generateAccessToken(1L);
 
-        assertEquals(List.of("ADMINISTRADOR", "INVERSIONISTA"), rolesDelToken(token));
+        assertEquals(List.of("ADMINISTRADOR"), rolesDelToken(token));
+    }
+
+    @Test
+    void directivoNoRecibeRolDeInversionista() {
+        UsuarioRolJpaRepository roles = mock(UsuarioRolJpaRepository.class);
+        when(roles.findRolesByUsuarioId(7L)).thenReturn(List.of("DIRECTIVO"));
+        JwtService service = new JwtService(propiedades(), roles);
+
+        assertEquals(List.of("DIRECTIVO"), service.rolesDe(7L));
+        assertEquals(service.rolesDe(7L), rolesDelToken(service.generateAccessToken(7L)));
+    }
+
+    @Test
+    void inversionistaExplicitoConservaSuRol() {
+        UsuarioRolJpaRepository roles = mock(UsuarioRolJpaRepository.class);
+        when(roles.findRolesByUsuarioId(3L)).thenReturn(List.of("INVERSIONISTA"));
+
+        assertEquals(List.of("INVERSIONISTA"), rolesDelToken(new JwtService(propiedades(), roles).generateAccessToken(3L)));
+    }
+
+    @Test
+    void gestoresTienenPrecedenciaSobreAsignacionesMixtasAntiguas() {
+        UsuarioRolJpaRepository roles = mock(UsuarioRolJpaRepository.class);
+        when(roles.findRolesByUsuarioId(8L)).thenReturn(List.of("INVERSIONISTA", "ADMINISTRADOR"));
+        when(roles.findRolesByUsuarioId(7L)).thenReturn(List.of("INVERSIONISTA", "DIRECTIVO"));
+        when(roles.findRolesByUsuarioId(10L)).thenReturn(List.of("INVERSIONISTA", "DIRECTIVO", "ADMINISTRADOR"));
+        when(roles.findRolesByUsuarioId(11L)).thenReturn(List.of("INVERSIONISTA", "ADMIN"));
+        JwtService service = new JwtService(propiedades(), roles);
+
+        assertEquals(List.of("ADMINISTRADOR"), rolesDelToken(service.generateAccessToken(8L)));
+        assertEquals(List.of("DIRECTIVO"), rolesDelToken(service.generateAccessToken(7L)));
+        assertEquals(List.of("ADMINISTRADOR", "DIRECTIVO"), rolesDelToken(service.generateAccessToken(10L)));
+        assertEquals(List.of("ADMIN"), rolesDelToken(service.generateAccessToken(11L)));
+    }
+
+    @Test
+    void identidadInternaDePerfilConservaSoloSistemaYSuIssuer() {
+        JwtService service = new JwtService(propiedades());
+        var claims = Jwts.parser().verifyWith(Keys.hmacShaKeyFor(SECRETO.getBytes(StandardCharsets.UTF_8)))
+                .build().parseSignedClaims(service.profileServiceToken()).getPayload();
+
+        assertEquals(List.of("SISTEMA"), claims.get("roles"));
+        assertEquals("900000001", claims.getSubject());
+        assertEquals("m1-identidad", claims.getIssuer());
     }
 
     @Test

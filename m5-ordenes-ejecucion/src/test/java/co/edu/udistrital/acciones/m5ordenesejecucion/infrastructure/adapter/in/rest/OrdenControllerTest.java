@@ -1,5 +1,7 @@
 package co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.adapter.in.rest;
 
+import co.edu.udistrital.acciones.m5ordenesejecucion.testing.PublicOrderIdsFixture;
+
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.CancelarOrdenUseCase;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.ConfirmarEncolamientoUseCase;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.ConsultarOrdenUseCase;
@@ -51,7 +53,7 @@ class OrdenControllerTest {
                 crearOrdenUseCase,
                 consultarOrdenUseCase,
                 cancelarOrdenUseCase,
-                confirmarEncolamientoUseCase
+                confirmarEncolamientoUseCase, PublicOrderIdsFixture.aliases()
         );
     }
 
@@ -72,7 +74,7 @@ class OrdenControllerTest {
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals(1L, response.getBody().id());
+        assertEquals(java.util.UUID.fromString(PublicOrderIdsFixture.reference(1)), response.getBody().id());
         assertEquals("AAPL", response.getBody().symbol());
         verify(crearOrdenUseCase).ejecutar(any(CrearOrdenUseCase.CrearOrdenCommand.class));
     }
@@ -398,11 +400,11 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.obtenerOrden(1L, usuario);
+        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.obtenerOrden(PublicOrderIdsFixture.reference(1), usuario);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals(1L, response.getBody().id());
+        assertEquals(java.util.UUID.fromString(PublicOrderIdsFixture.reference(1)), response.getBody().id());
         verify(consultarOrdenUseCase).buscarPorId(1L);
     }
 
@@ -416,7 +418,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.obtenerOrden(1L, usuario);
+        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.obtenerOrden(PublicOrderIdsFixture.reference(1), usuario);
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
         verify(consultarOrdenUseCase).buscarPorId(1L);
@@ -433,7 +435,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("ADMINISTRADOR"));
 
-        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.obtenerOrden(1L, usuario);
+        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.obtenerOrden(PublicOrderIdsFixture.reference(1), usuario);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
@@ -445,7 +447,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        assertThrows(IllegalArgumentException.class, () -> controller.obtenerOrden(999L, usuario));
+        assertThrows(IllegalArgumentException.class, () -> controller.obtenerOrden(PublicOrderIdsFixture.reference(999), usuario));
     }
 
     @Test
@@ -460,11 +462,11 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.obtenerOrden(1L, usuario);
+        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.obtenerOrden(PublicOrderIdsFixture.reference(1), usuario);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertNull(response.getBody().clientOrderId());
+        assertEquals(java.util.UUID.fromString(PublicOrderIdsFixture.reference(1)), response.getBody().id());
         verify(consultarOrdenUseCase).buscarPorId(1L);
     }
 
@@ -540,7 +542,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        ResponseEntity<Void> response = controller.cancelarOrden(1L, "motivo", usuario);
+        ResponseEntity<Void> response = controller.cancelarOrden(PublicOrderIdsFixture.reference(1), "motivo", usuario);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
         verify(cancelarOrdenUseCase).ejecutar(1L, 1L, "motivo");
@@ -552,7 +554,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        ResponseEntity<Void> response = controller.cancelarOrden(1L, null, usuario);
+        ResponseEntity<Void> response = controller.cancelarOrden(PublicOrderIdsFixture.reference(1), null, usuario);
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
         verify(cancelarOrdenUseCase).ejecutar(1L, 1L, null);
@@ -565,7 +567,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        assertThrows(IllegalArgumentException.class, () -> controller.cancelarOrden(1L, "motivo", usuario));
+        assertThrows(IllegalArgumentException.class, () -> controller.cancelarOrden(PublicOrderIdsFixture.reference(1), "motivo", usuario));
     }
 
     @Test
@@ -581,7 +583,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.confirmarEncolamiento(1L, usuario);
+        ResponseEntity<OrdenController.OrdenDetalleResponse> response = controller.confirmarEncolamiento(PublicOrderIdsFixture.reference(1), usuario);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
@@ -604,12 +606,12 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        ResponseEntity<List<EjecucionOrden>> response = controller.consultarFills(1L, usuario);
+        ResponseEntity<List<co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds.PublicFill>> response = controller.consultarFills(PublicOrderIdsFixture.reference(1), usuario);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals(1, response.getBody().size());
-        assertEquals(5, response.getBody().get(0).getCantidad());
+        assertEquals(5, response.getBody().get(0).cantidad());
         verify(consultarOrdenUseCase).buscarPorId(1L);
         verify(consultarOrdenUseCase).buscarFillsPorOrden(1L);
     }
@@ -624,7 +626,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("USER"));
 
-        ResponseEntity<List<EjecucionOrden>> response = controller.consultarFills(1L, usuario);
+        ResponseEntity<List<co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds.PublicFill>> response = controller.consultarFills(PublicOrderIdsFixture.reference(1), usuario);
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
         verify(consultarOrdenUseCase).buscarPorId(1L);
@@ -645,7 +647,7 @@ class OrdenControllerTest {
 
         AuthenticatedUser usuario = new AuthenticatedUser(1L, Set.of("ADMINISTRADOR"));
 
-        ResponseEntity<List<EjecucionOrden>> response = controller.consultarFills(1L, usuario);
+        ResponseEntity<List<co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds.PublicFill>> response = controller.consultarFills(PublicOrderIdsFixture.reference(1), usuario);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());

@@ -76,7 +76,7 @@ abstract class IntegrationSupport {
                     "spring.datasource.password", () -> System.getProperty("m8.test.password", ""));
         }
         registry.add("app.resend.base-url", HTTP::baseUrl);
-        for (String service : new String[] {"m1", "m3", "m4", "m5", "m6", "m10"}) {
+        for (String service : new String[] {"m1", "m3", "m4", "m10", "m11"}) {
             registry.add("app.services." + service, HTTP::baseUrl);
         }
     }
@@ -85,7 +85,7 @@ abstract class IntegrationSupport {
     void reset() {
         jdbc.execute(
                 "TRUNCATE"
-                    + " notificacion,preferencia_notificacion,suscripcion_aviso_mercado,alerta_precio,reporte_mensual,inbox_evento,entrega_correo"
+                    + " notificacion,preferencia_notificacion,suscripcion_aviso_mercado,alerta_precio,reporte_mensual,reporte_diario,inbox_evento,entrega_correo,hilo_correo_orden,order_public_reference"
                     + " RESTART IDENTITY");
         HTTP.resetAll();
         HTTP.stubFor(
@@ -94,6 +94,13 @@ abstract class IntegrationSupport {
                                 aResponse()
                                         .withHeader("Content-Type", "application/json")
                                         .withBody("{\"id\":\"provider-fixture\"}")));
+        HTTP.stubFor(
+                get(urlEqualTo("/emails/provider-fixture"))
+                        .willReturn(
+                                aResponse()
+                                        .withHeader("Content-Type", "application/json")
+                                        .withBody(
+                                                "{\"message_id\":\"<root-fixture@example.test>\"}")));
         HTTP.stubFor(
                 get(urlPathMatching("/internal/users/[0-9]+/notification-contact"))
                         .willReturn(
@@ -110,12 +117,13 @@ abstract class IntegrationSupport {
                                                 "{\"id\":1,\"symbol\":\"AAPL\",\"enabled\":true}")));
         quote("151", Instant.now());
         HTTP.stubFor(
-                get(urlPathMatching("/internal/reports/monthly/[0-9]+"))
+                get(urlPathMatching("/internal/reports/users/[0-9]+/monthly"))
                         .willReturn(
                                 aResponse()
                                         .withHeader("Content-Type", "application/json")
                                         .withBody(
-                                                "{\"grossProfit\":12.5,\"commissions\":0.8,\"currency\":\"USD\"}")));
+                                                "{\"grossProfit\":12.5,\"commissions\":0.8,\"currency\":\"USD\",\"assetsSummary\":\"AAPL:"
+                                                    + " 2 acciones\"}")));
         HTTP.stubFor(
                 get(urlPathMatching("/internal/portfolio/[0-9]+/summary"))
                         .willReturn(
@@ -189,6 +197,7 @@ abstract class IntegrationSupport {
                         "inbox_evento",
                         "entrega_correo",
                         "reporte_mensual",
+                        "reporte_diario",
                         "alerta_precio")
                 .contains(table)) {
             throw new IllegalArgumentException();

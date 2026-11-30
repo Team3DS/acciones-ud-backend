@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -34,11 +35,19 @@ public class ExpirarReservasUseCase {
     private final TransactionTemplate transactionTemplate;
     private final ReservasProperties properties;
     private final Clock clock;
+    private final co.edu.udistrital.acciones.m2cuentasfondos.application.port.out.ProteccionReservaPort proteccion;
 
     public ExpirarReservasUseCase(ReservaRepositoryPort reservas, CuentaRepositoryPort cuentas,
                                   LibroMovimientos libro, OutboxPort outbox,
                                   TransactionTemplate transactionTemplate, ReservasProperties properties,
                                   Clock clock) {
+        this(reservas,cuentas,libro,outbox,transactionTemplate,properties,clock,null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ExpirarReservasUseCase(ReservaRepositoryPort reservas,CuentaRepositoryPort cuentas,LibroMovimientos libro,OutboxPort outbox,
+            TransactionTemplate transactionTemplate,ReservasProperties properties,Clock clock,
+            co.edu.udistrital.acciones.m2cuentasfondos.application.port.out.ProteccionReservaPort proteccion) {
         this.reservas = reservas;
         this.cuentas = cuentas;
         this.libro = libro;
@@ -46,11 +55,14 @@ public class ExpirarReservasUseCase {
         this.transactionTemplate = transactionTemplate;
         this.properties = properties;
         this.clock = clock;
+        this.proteccion=proteccion;
     }
 
+    private volatile long afterId;
     public int ejecutar() {
         Instant limite = Instant.now(clock).minus(properties.getTtl());
-        List<Reserva> vencidas = reservas.findVencidas(limite, properties.getExpiracion().getLote());
+        List<Reserva> vencidas = reservas.findVencidasDespues(limite, properties.getExpiracion().getLote(),afterId);
+        afterId=vencidas.isEmpty()?0:vencidas.getLast().getId();
         int expiradas = 0;
         for (Reserva candidata : vencidas) {
             try {
@@ -80,20 +92,23 @@ public class ExpirarReservasUseCase {
         if (reserva == null || !reserva.estaVencida(limite)) {
             return false;
         }
+        if(proteccion!=null && !proteccion.permiteExpirar(reserva))return false;
 
         Instant ahora = Instant.now(clock);
-        cuenta.liberarReserva(reserva.getMonto(), ahora);
+        BigDecimal pendiente = reserva.getMontoPendiente();
+        cuenta.liberarReserva(pendiente, ahora);
         cuentas.save(cuenta);
 
         reserva.expirar(ahora);
         reservas.save(reserva);
 
-        libro.registrar(cuenta, TipoMovimiento.LIBERACION, reserva.getMonto(), TipoMovimiento.LIBERACION.name(),
+        libro.registrar(cuenta, TipoMovimiento.LIBERACION, pendiente, TipoMovimiento.LIBERACION.name(),
                 LiberarReservaUseCase.PREFIJO_MOVIMIENTO + reserva.getId(),
                 "Expiración de la reserva " + reserva.getId());
 
         outbox.registrar("Reserva", reserva.getId().toString(), RoutingKeys.FONDOS_LIBERADOS,
-                new FondosLiberadosPayload(reserva.getId(), MOTIVO));
+                new FondosLiberadosPayload(reserva.getId(), MOTIVO, pendiente,
+                        cuenta.getUserId(), reserva.getOrderId()));
         return true;
     }
 }

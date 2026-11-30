@@ -11,6 +11,9 @@ COPY m5-ordenes-ejecucion/pom.xml ./m5-ordenes-ejecucion/
 COPY m6-portafolio/pom.xml ./m6-portafolio/
 COPY m8-notificaciones/pom.xml ./m8-notificaciones/
 COPY m10-suscripciones-pagos/pom.xml ./m10-suscripciones-pagos/
+COPY m9-perfil/pom.xml ./m9-perfil/
+COPY m11-reportes/pom.xml ./m11-reportes/
+COPY m13-administracion/pom.xml ./m13-administracion/
 
 COPY m2-cuentas-fondos/src ./m2-cuentas-fondos/src
 RUN mvn -B -q -pl m2-cuentas-fondos -am package -DskipTests

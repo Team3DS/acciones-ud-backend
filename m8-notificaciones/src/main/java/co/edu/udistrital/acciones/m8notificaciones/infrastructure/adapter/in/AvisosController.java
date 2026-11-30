@@ -4,6 +4,7 @@ import co.edu.udistrital.acciones.m8notificaciones.application.service.Notificac
 import co.edu.udistrital.acciones.m8notificaciones.domain.Canal;
 import co.edu.udistrital.acciones.m8notificaciones.domain.Preferencia;
 import co.edu.udistrital.acciones.m8notificaciones.domain.TipoAviso;
+import co.edu.udistrital.acciones.m8notificaciones.infrastructure.publicid.PublicNotificationIds;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -27,18 +28,20 @@ import java.util.Map;
 @RequestMapping("/api/v1/notifications")
 public class AvisosController {
     private final NotificacionesService notifications;
+    private final PublicNotificationIds publicIds;
 
-    public AvisosController(NotificacionesService notifications) {
+    public AvisosController(NotificacionesService notifications, PublicNotificationIds publicIds) {
         this.notifications = notifications;
+        this.publicIds = publicIds;
     }
 
     @GetMapping
-    public NotificacionesService.Pagina listar(
+    public PublicNotificationIds.PublicPage listar(
             Principal principal,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "false") boolean unreadOnly) {
-        return notifications.listar(user(principal), page, size, unreadOnly);
+        return publicIds.page(notifications.listar(user(principal), page, size, unreadOnly));
     }
 
     @GetMapping("/unread-count")
@@ -47,8 +50,8 @@ public class AvisosController {
     }
 
     @PatchMapping("/{id}/read")
-    public ResponseEntity<Void> leer(Principal principal, @PathVariable long id) {
-        notifications.leer(user(principal), id);
+    public ResponseEntity<Void> leer(Principal principal, @PathVariable String id) {
+        notifications.leer(user(principal), publicIds.notification(id, user(principal)));
         return ResponseEntity.noContent().build();
     }
 

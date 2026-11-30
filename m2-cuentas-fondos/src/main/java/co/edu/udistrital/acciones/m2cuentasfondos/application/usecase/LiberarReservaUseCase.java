@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.math.BigDecimal;
 
 @Service
 public class LiberarReservaUseCase {
@@ -33,6 +34,7 @@ public class LiberarReservaUseCase {
     private final LibroMovimientos libro;
     private final OutboxPort outbox;
     private final Clock clock;
+    private co.edu.udistrital.acciones.m2cuentasfondos.application.port.out.AutorizacionReservaPort authorization;
 
     public LiberarReservaUseCase(CuentaRepositoryPort cuentas, ReservaRepositoryPort reservas,
                                  LibroMovimientos libro, OutboxPort outbox, Clock clock) {
@@ -41,6 +43,13 @@ public class LiberarReservaUseCase {
         this.libro = libro;
         this.outbox = outbox;
         this.clock = clock;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public LiberarReservaUseCase(CuentaRepositoryPort cuentas, ReservaRepositoryPort reservas,
+                                 LibroMovimientos libro, OutboxPort outbox, Clock clock, co.edu.udistrital.acciones.m2cuentasfondos.application.port.out.AutorizacionReservaPort authorization) {
+        this(cuentas,reservas,libro,outbox,clock);
+        this.authorization=authorization;
     }
 
     @Transactional
@@ -55,6 +64,7 @@ public class LiberarReservaUseCase {
         }
         Reserva reserva = reservas.findByIdForUpdate(reservaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la reserva " + reservaId));
+        if(authorization!=null && !actor.esSistema())authorization.validarProtegida(reservaId,cuenta.getUserId());
 
         if (reserva.getEstado() == EstadoReserva.RELEASED || reserva.getEstado() == EstadoReserva.EXPIRED) {
             return respuesta(cuenta, reserva);
@@ -65,18 +75,24 @@ public class LiberarReservaUseCase {
         }
 
         Instant ahora = Instant.now(clock);
-        cuenta.liberarReserva(reserva.getMonto(), ahora);
-        cuentas.save(cuenta);
+        BigDecimal pendiente = reserva.getMontoPendiente();
+        if (pendiente.signum() > 0) {
+            cuenta.liberarReserva(pendiente, ahora);
+            cuentas.save(cuenta);
+        }
 
         reserva.liberar(request.reason(), ahora);
         reservas.save(reserva);
 
-        libro.registrar(cuenta, TipoMovimiento.LIBERACION, reserva.getMonto(), TipoMovimiento.LIBERACION.name(),
-                PREFIJO_MOVIMIENTO + reserva.getId(),
-                "Liberación de la reserva " + reserva.getId() + ": " + request.reason());
+        if (pendiente.signum() > 0) {
+            libro.registrar(cuenta, TipoMovimiento.LIBERACION, pendiente, TipoMovimiento.LIBERACION.name(),
+                    PREFIJO_MOVIMIENTO + reserva.getId(),
+                    "Liberación de la reserva " + reserva.getId() + ": " + request.reason());
+        }
 
         outbox.registrar("Reserva", reserva.getId().toString(), RoutingKeys.FONDOS_LIBERADOS,
-                new FondosLiberadosPayload(reserva.getId(), request.reason()));
+                new FondosLiberadosPayload(reserva.getId(), request.reason(), pendiente,
+                        cuenta.getUserId(), reserva.getOrderId()));
 
         return respuesta(cuenta, reserva);
     }

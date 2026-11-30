@@ -42,7 +42,7 @@ class RestFondosClientTest {
         when(restTemplate.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
                 .thenReturn(response);
 
-        Long result = client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "idem-key-1");
+        Long result = client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "RES:11111111-1111-4111-8111-111111111111");
 
         assertEquals(456L, result);
         verify(restTemplate).postForObject(anyString(), any(HttpEntity.class), eq(Map.class));
@@ -54,7 +54,7 @@ class RestFondosClientTest {
                 .thenThrow(new RuntimeException("409 Fondos insuficientes"));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "idem-key-1"));
+                () -> client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "RES:11111111-1111-4111-8111-111111111111"));
         assertTrue(ex.getMessage().contains("Fondos insuficientes"));
     }
 
@@ -64,7 +64,7 @@ class RestFondosClientTest {
                 .thenReturn(Map.of("status", "ACTIVA"));
 
         assertThrows(IllegalStateException.class,
-                () -> client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "idem-key-1"));
+                () -> client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "RES:11111111-1111-4111-8111-111111111111"));
     }
 
     @Test
@@ -73,7 +73,7 @@ class RestFondosClientTest {
         when(restTemplate.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
                 .thenReturn(response);
 
-        client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "idem-key-1");
+        client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "RES:11111111-1111-4111-8111-111111111111");
 
         ArgumentCaptor<HttpEntity> captor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(restTemplate).postForObject(anyString(), captor.capture(), eq(Map.class));
@@ -91,7 +91,7 @@ class RestFondosClientTest {
                 .thenReturn(response);
 
         BigDecimal amount = new BigDecimal("1500.00");
-        client.reservarFondos("order-1", 100L, amount, "idem-key-1");
+        client.reservarFondos("order-1", 100L, amount, "RES:11111111-1111-4111-8111-111111111111");
 
         ArgumentCaptor<HttpEntity> captor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(restTemplate).postForObject(anyString(), captor.capture(), eq(Map.class));
@@ -101,7 +101,7 @@ class RestFondosClientTest {
         assertEquals("order-1", body.get("orderId"));
         assertEquals(100L, body.get("userId"));
         assertEquals(amount, body.get("amount"));
-        assertEquals("idem-key-1", body.get("idempotencyKey"));
+        assertEquals("RES:11111111-1111-4111-8111-111111111111", body.get("idempotencyKey"));
     }
 
     @Test
@@ -109,7 +109,7 @@ class RestFondosClientTest {
         when(restTemplate.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
                 .thenReturn(Map.of());
 
-        client.confirmarReserva(456L, "exec-1", new BigDecimal("1500.00"));
+        client.confirmarReserva(456L, 100L, "exec-1", new BigDecimal("1500.00"), true, 1);
 
         verify(restTemplate).postForObject(
                 eq("http://m2-cuentas-fondos:8082/api/v1/funds/reservations/456/confirm"),
@@ -122,7 +122,7 @@ class RestFondosClientTest {
         when(restTemplate.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
                 .thenReturn(Map.of());
 
-        client.confirmarReserva(456L, "exec-1", new BigDecimal("1500.00"));
+        client.confirmarReserva(456L, 100L, "exec-1", new BigDecimal("1500.00"), true, 1);
 
         ArgumentCaptor<HttpEntity> captor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(restTemplate).postForObject(anyString(), captor.capture(), eq(Map.class));
@@ -134,11 +134,11 @@ class RestFondosClientTest {
     }
 
     @Test
-    void confirmarReserva_noPropagaExcepcion() {
+    void confirmarReserva_propagaFalloRemoto() {
         doThrow(new RuntimeException("Error")).when(restTemplate)
                 .postForObject(anyString(), any(HttpEntity.class), eq(Map.class));
 
-        assertDoesNotThrow(() -> client.confirmarReserva(456L, "exec-1", new BigDecimal("1500.00")));
+        assertThrows(IllegalStateException.class, () -> client.confirmarReserva(456L, 100L, "exec-1", new BigDecimal("1500.00"), true, 1));
     }
 
     @Test
@@ -146,7 +146,7 @@ class RestFondosClientTest {
         when(restTemplate.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
                 .thenReturn(Map.of());
 
-        client.liberarReserva(456L, "Orden cancelada");
+        client.liberarReserva(456L, 100L, "Orden cancelada");
 
         verify(restTemplate).postForObject(
                 eq("http://m2-cuentas-fondos:8082/api/v1/funds/reservations/456/release"),
@@ -159,7 +159,7 @@ class RestFondosClientTest {
         when(restTemplate.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
                 .thenReturn(Map.of());
 
-        client.liberarReserva(456L, "Fondos insuficientes");
+        client.liberarReserva(456L, 100L, "Fondos insuficientes");
 
         ArgumentCaptor<HttpEntity> captor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(restTemplate).postForObject(anyString(), captor.capture(), eq(Map.class));
@@ -170,20 +170,20 @@ class RestFondosClientTest {
     }
 
     @Test
-    void liberarReserva_noPropagaExcepcion() {
+    void liberarReserva_propagaFalloRemoto() {
         doThrow(new RuntimeException("Error")).when(restTemplate)
                 .postForObject(anyString(), any(HttpEntity.class), eq(Map.class));
 
-        assertDoesNotThrow(() -> client.liberarReserva(456L, "Error test"));
+        assertThrows(IllegalStateException.class, () -> client.liberarReserva(456L, 100L, "Error test"));
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void reservaVaConElTokenDelDuenoDeLaOrden() {
+    void reservaProtegidaVaConTokenTecnicoM5() {
         when(restTemplate.postForObject(anyString(), any(HttpEntity.class), eq(Map.class)))
                 .thenReturn(Map.of("reservationId", 1L));
 
-        client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "idem-key-1");
+        client.reservarFondos("order-1", 100L, new BigDecimal("1500.00"), "RES:11111111-1111-4111-8111-111111111111");
 
         ArgumentCaptor<HttpEntity> captor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(restTemplate).postForObject(anyString(), captor.capture(), eq(Map.class));
@@ -191,6 +191,6 @@ class RestFondosClientTest {
         assertNotNull(autorizacion);
         assertTrue(autorizacion.startsWith("Bearer "));
         Long usuario = new JwtTokenValidator(new JwtProperties(SECRETO)).validar(autorizacion.substring(7)).userId();
-        assertEquals(100L, usuario);
+        assertEquals(900000005L, usuario);
     }
 }

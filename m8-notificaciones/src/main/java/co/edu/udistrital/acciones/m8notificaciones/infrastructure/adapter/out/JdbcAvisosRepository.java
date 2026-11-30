@@ -7,6 +7,7 @@ import co.edu.udistrital.acciones.m8notificaciones.domain.Canal;
 import co.edu.udistrital.acciones.m8notificaciones.domain.CondicionPrecio;
 import co.edu.udistrital.acciones.m8notificaciones.domain.EntregaCorreo;
 import co.edu.udistrital.acciones.m8notificaciones.domain.EventoAviso;
+import co.edu.udistrital.acciones.m8notificaciones.domain.HiloCorreoOrden;
 import co.edu.udistrital.acciones.m8notificaciones.domain.Notificacion;
 import co.edu.udistrital.acciones.m8notificaciones.domain.Preferencia;
 import co.edu.udistrital.acciones.m8notificaciones.domain.TipoAviso;
@@ -138,7 +139,7 @@ public class JdbcAvisosRepository implements AvisosRepositoryPort {
                         user,
                         type.name(),
                         channel.name());
-        return values.isEmpty() || values.getFirst();
+        return values.isEmpty() ? type != TipoAviso.REPORTE_DIARIO : values.getFirst();
     }
 
     @Override
@@ -298,15 +299,21 @@ public class JdbcAvisosRepository implements AvisosRepositoryPort {
     public Optional<EntregaCorreo> bloquearCorreo() {
         return jdbc
                 .query(
-                        "SELECT id,contenido_cifrado,intentos,expira_en FROM entrega_correo WHERE"
-                            + " estado='PENDIENTE' AND proximo_intento_en<=CURRENT_TIMESTAMP ORDER"
-                            + " BY proximo_intento_en,id LIMIT 1 FOR UPDATE SKIP LOCKED",
+                        "SELECT"
+                            + " e.id,e.contenido_cifrado,e.intentos,e.expira_en,n.orden_id,e.hilo_preparado,e.in_reply_to"
+                            + " FROM entrega_correo e LEFT JOIN notificacion n ON"
+                            + " n.id=e.notificacion_id WHERE e.estado='PENDIENTE' AND"
+                            + " e.proximo_intento_en<=CURRENT_TIMESTAMP ORDER BY"
+                            + " e.proximo_intento_en,e.id LIMIT 1 FOR UPDATE OF e SKIP LOCKED",
                         (r, n) ->
                                 new EntregaCorreo(
                                         r.getObject("id", UUID.class),
                                         r.getString("contenido_cifrado"),
                                         r.getInt("intentos"),
-                                        instant(r, "expira_en")))
+                                        instant(r, "expira_en"),
+                                        r.getObject("orden_id", Long.class),
+                                        r.getBoolean("hilo_preparado"),
+                                        r.getString("in_reply_to")))
                 .stream()
                 .findFirst();
     }
@@ -314,6 +321,76 @@ public class JdbcAvisosRepository implements AvisosRepositoryPort {
     @Override
     public void fijarContenidoCorreo(UUID id, String encrypted) {
         jdbc.update("UPDATE entrega_correo SET contenido_cifrado=? WHERE id=?", encrypted, id);
+    }
+
+    @Override
+    public void fijarHiloCorreo(UUID id, String inReplyTo) {
+        jdbc.update(
+                "UPDATE entrega_correo SET hilo_preparado=TRUE,in_reply_to=? WHERE id=?",
+                inReplyTo,
+                id);
+    }
+
+    @Override
+    public HiloCorreoOrden bloquearHiloOrden(long user, long order, UUID delivery) {
+        jdbc.update(
+                "INSERT INTO hilo_correo_orden(usuario_id,orden_id,entrega_raiz_id)"
+                        + " VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                user,
+                order,
+                delivery);
+        HiloCorreoOrden thread =
+                jdbc.queryForObject(
+                        "SELECT h.* FROM hilo_correo_orden h WHERE usuario_id=? AND orden_id=? FOR"
+                                + " UPDATE",
+                        (r, n) ->
+                                new HiloCorreoOrden(
+                                        r.getObject("entrega_raiz_id", UUID.class),
+                                        r.getString("proveedor_id"),
+                                        r.getString("message_id")),
+                        user,
+                        order);
+        if (thread.providerId() == null
+                && !thread.deliveryId().equals(delivery)
+                && Boolean.TRUE.equals(
+                        jdbc.queryForObject(
+                                "SELECT estado<>'PENDIENTE' OR expira_en<=CURRENT_TIMESTAMP"
+                                        + " FROM entrega_correo WHERE id=?",
+                                Boolean.class,
+                                thread.deliveryId()))) {
+            jdbc.update(
+                    "UPDATE hilo_correo_orden SET entrega_raiz_id=?,message_id=NULL"
+                            + " WHERE usuario_id=? AND orden_id=?",
+                    delivery,
+                    user,
+                    order);
+            return new HiloCorreoOrden(delivery, null, null);
+        }
+        return thread;
+    }
+
+    @Override
+    public void fijarProveedorHilo(UUID root, String providerId) {
+        jdbc.update(
+                "UPDATE hilo_correo_orden SET proveedor_id=? WHERE entrega_raiz_id=?",
+                providerId,
+                root);
+    }
+
+    @Override
+    public void fijarMessageIdHilo(UUID root, String messageId) {
+        jdbc.update(
+                "UPDATE hilo_correo_orden SET message_id=? WHERE entrega_raiz_id=?",
+                messageId,
+                root);
+    }
+
+    @Override
+    public void posponerCorreo(UUID id, Instant next) {
+        jdbc.update(
+                "UPDATE entrega_correo SET proximo_intento_en=? WHERE id=?",
+                Timestamp.from(next),
+                id);
     }
 
     @Override

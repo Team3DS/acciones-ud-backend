@@ -3,6 +3,7 @@ package co.edu.udistrital.acciones.m8notificaciones.infrastructure.adapter.in;
 import co.edu.udistrital.acciones.m8notificaciones.application.service.AlertasService;
 import co.edu.udistrital.acciones.m8notificaciones.domain.AlertaPrecio;
 import co.edu.udistrital.acciones.m8notificaciones.domain.CondicionPrecio;
+import co.edu.udistrital.acciones.m8notificaciones.infrastructure.publicid.PublicNotificationIds;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -29,13 +30,15 @@ import java.util.List;
 @RequestMapping("/api/v1/alerts/price")
 public class AlertasController {
     private final AlertasService alerts;
+    private final PublicNotificationIds publicIds;
 
-    public AlertasController(AlertasService alerts) {
+    public AlertasController(AlertasService alerts, PublicNotificationIds publicIds) {
         this.alerts = alerts;
+        this.publicIds = publicIds;
     }
 
     @PostMapping
-    public ResponseEntity<AlertaPrecio> crear(
+    public ResponseEntity<PublicNotificationIds.PublicAlert> crear(
             Principal principal,
             @RequestHeader("Idempotency-Key") String key,
             @Valid @RequestBody CrearAlerta request) {
@@ -46,17 +49,19 @@ public class AlertasController {
                         request.condition(),
                         request.targetPrice(),
                         key);
-        return ResponseEntity.created(URI.create("/api/v1/alerts/price/" + alert.id())).body(alert);
+        var response = publicIds.alert(alert);
+        return ResponseEntity.created(URI.create("/api/v1/alerts/price/" + response.id())).body(response);
     }
 
     @GetMapping
-    public List<AlertaPrecio> listar(Principal principal) {
-        return alerts.listar(Long.parseLong(principal.getName()));
+    public List<PublicNotificationIds.PublicAlert> listar(Principal principal) {
+        return alerts.listar(Long.parseLong(principal.getName())).stream().map(publicIds::alert).toList();
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(Principal principal, @PathVariable long id) {
-        alerts.eliminar(Long.parseLong(principal.getName()), id);
+    public ResponseEntity<Void> eliminar(Principal principal, @PathVariable String id) {
+        long owner = Long.parseLong(principal.getName());
+        alerts.eliminar(owner, publicIds.alert(id, owner));
         return ResponseEntity.noContent().build();
     }
 

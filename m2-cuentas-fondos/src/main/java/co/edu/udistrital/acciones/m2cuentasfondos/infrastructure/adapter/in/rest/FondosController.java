@@ -9,6 +9,13 @@ import co.edu.udistrital.acciones.m2cuentasfondos.application.usecase.RegistrarD
 import co.edu.udistrital.acciones.m2cuentasfondos.application.usecase.SolicitarRetiroUseCase;
 import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.config.OpenApiConfig;
 import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.security.AuthenticatedUser;
+import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.publicid.PublicAccountIds;
+import co.edu.udistrital.acciones.m2cuentasfondos.infrastructure.adapter.in.rest.PublicAccountResponses.Funding;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import java.math.BigDecimal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -44,14 +51,18 @@ public class FondosController {
 
     private final RegistrarDepositoUseCase registrarDeposito;
     private final SolicitarRetiroUseCase solicitarRetiro;
+    private final PublicAccountIds identifiers;
 
-    public FondosController(RegistrarDepositoUseCase registrarDeposito, SolicitarRetiroUseCase solicitarRetiro) {
+    public FondosController(RegistrarDepositoUseCase registrarDeposito, SolicitarRetiroUseCase solicitarRetiro,
+                            PublicAccountIds identifiers) {
         this.registrarDeposito = registrarDeposito;
         this.solicitarRetiro = solicitarRetiro;
+        this.identifiers = identifiers;
     }
 
     @Operation(summary = "Registra un depósito",
-            description = "Acredita fondos a la cuenta del usuario. Requiere rol ADMINISTRADOR.")
+            description = "Acredita fondos simulados a la cuenta propia del inversionista. "
+                    + "Un ADMINISTRADOR también puede acreditar otra cuenta.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Depósito registrado"),
             @ApiResponse(responseCode = "400", description = "Solicitud inválida",
@@ -69,14 +80,17 @@ public class FondosController {
     })
     @PostMapping("/deposits")
     @ResponseStatus(HttpStatus.CREATED)
-    public DepositoResponse depositar(
+    public Funding depositar(
             @Parameter(name = CABECERA_IDEMPOTENCIA, in = ParameterIn.HEADER, required = true,
                     description = "Clave única de la operación")
             @RequestHeader(CABECERA_IDEMPOTENCIA) @NotBlank @Size(max = 64) String idempotencyKey,
-            @Valid @RequestBody DepositoRequest request,
+            @Valid @RequestBody FundRequest request,
             @AuthenticationPrincipal AuthenticatedUser usuario) {
-        return registrarDeposito.ejecutar(request, idempotencyKey,
+        DepositoResponse result = registrarDeposito.ejecutar(new DepositoRequest(
+                request.userId() == null ? usuario.userId() : request.userId(), request.amount(), request.description()), idempotencyKey,
                 new Actor(usuario.userId(), usuario.esAdministrador()));
+        return new Funding(identifiers.movementId(result.movementId()), identifiers.accountId(result.userId()),
+                result.amount(), result.available(), result.reserved(), result.total(), result.currency(), result.createdAt());
     }
 
     @Operation(summary = "Registra un retiro",
@@ -101,13 +115,20 @@ public class FondosController {
     })
     @PostMapping("/withdrawals")
     @ResponseStatus(HttpStatus.CREATED)
-    public RetiroResponse retirar(
+    public Funding retirar(
             @Parameter(name = CABECERA_IDEMPOTENCIA, in = ParameterIn.HEADER, required = true,
                     description = "Clave única de la operación")
             @RequestHeader(CABECERA_IDEMPOTENCIA) @NotBlank @Size(max = 64) String idempotencyKey,
-            @Valid @RequestBody RetiroRequest request,
+            @Valid @RequestBody FundRequest request,
             @AuthenticationPrincipal AuthenticatedUser usuario) {
-        return solicitarRetiro.ejecutar(request, idempotencyKey,
+        RetiroResponse result = solicitarRetiro.ejecutar(new RetiroRequest(
+                request.userId() == null ? usuario.userId() : request.userId(), request.amount(), request.description()), idempotencyKey,
                 new Actor(usuario.userId(), usuario.esAdministrador()));
+        return new Funding(identifiers.movementId(result.movementId()), identifiers.accountId(result.userId()),
+                result.amount(), result.available(), result.reserved(), result.total(), result.currency(), result.createdAt());
     }
+
+    public record FundRequest(@Positive Long userId,
+            @NotNull @DecimalMin("0.01") @Digits(integer=17, fraction=2) BigDecimal amount,
+            @Size(max=500) String description) {}
 }

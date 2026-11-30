@@ -28,11 +28,14 @@ import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.adapter.i
 import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.config.GlobalExceptionHandler;
 import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.security.EscritorProblemas;
 import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.security.UsuarioAutenticado;
+import co.edu.udistrital.acciones.m10suscripcionespagos.infrastructure.publicid.PublicBillingIds;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -50,6 +53,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,6 +68,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SuscripcionControllerWebMvcTest {
 
     private static final long USUARIO = 4101L;
+    private static final String REFERENCE = "01951c77-2e20-7000-8000-000000000007";
+    private static final String UNKNOWN = "01951c77-2e20-7000-8000-000000000099";
     private static final Instant INICIO = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant FIN = Instant.parse("2026-02-01T00:00:00Z");
 
@@ -73,6 +79,18 @@ class SuscripcionControllerWebMvcTest {
     private final IniciarSuscripcionUseCase iniciarSuscripcion = mock(IniciarSuscripcionUseCase.class);
     private final CancelarSuscripcionUseCase cancelarSuscripcion = mock(CancelarSuscripcionUseCase.class);
     private final CambiarIntervaloUseCase cambiarIntervalo = mock(CambiarIntervaloUseCase.class);
+    private final JdbcTemplate sql = mock(JdbcTemplate.class);
+    private final PublicBillingIds publicIds = new PublicBillingIds(sql);
+
+    @BeforeEach
+    void aliasFixtures() {
+        when(sql.queryForList(any(String.class), eq(UUID.class), any(), eq(USUARIO)))
+                .thenReturn(List.of(UUID.fromString(REFERENCE)));
+        when(sql.queryForList(any(String.class), eq(Long.class), eq(UUID.fromString(REFERENCE)), eq(USUARIO)))
+                .thenReturn(List.of(7L));
+        when(sql.queryForList(any(String.class), eq(Long.class), eq(UUID.fromString(UNKNOWN)), eq(USUARIO)))
+                .thenReturn(List.of(99L));
+    }
 
     private final ObjectMapper json = Jackson2ObjectMapperBuilder.json()
             .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -82,7 +100,7 @@ class SuscripcionControllerWebMvcTest {
             .standaloneSetup(
                     new PlanController(listarPlanes),
                     new SuscripcionController(miSuscripcion, iniciarSuscripcion,
-                            cancelarSuscripcion, cambiarIntervalo),
+                            cancelarSuscripcion, cambiarIntervalo, publicIds),
                     new EntitlementController(entitlement))
             .setControllerAdvice(new GlobalExceptionHandler(
                     new EscritorProblemas(json, Clock.fixed(INICIO, ZoneOffset.UTC))))
@@ -122,10 +140,10 @@ class SuscripcionControllerWebMvcTest {
 
         mockMvc.perform(get("/api/v1/subscriptions/me").with(autenticado()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(USUARIO))
+                .andExpect(jsonPath("$.userId").doesNotExist())
                 .andExpect(jsonPath("$.premium").value(true))
                 .andExpect(jsonPath("$.validUntil").value("2026-02-01T00:00:00Z"))
-                .andExpect(jsonPath("$.subscription.id").value(7))
+                .andExpect(jsonPath("$.subscription.id").value(REFERENCE))
                 .andExpect(jsonPath("$.subscription.plan").value("Acciones UD Premium"))
                 .andExpect(jsonPath("$.subscription.interval").value("MENSUAL"))
                 .andExpect(jsonPath("$.subscription.status").value("ACTIVA"))
@@ -175,7 +193,7 @@ class SuscripcionControllerWebMvcTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"interval\":\"MENSUAL\"}"))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.sessionId").value("cs_test_201"))
+                .andExpect(jsonPath("$.sessionId").value(REFERENCE))
                 .andExpect(jsonPath("$.checkoutUrl").value("https://stripe.test/cs_201"))
                 .andExpect(jsonPath("$.expiresAt").value("2026-02-01T00:00:00Z"));
     }
@@ -191,7 +209,7 @@ class SuscripcionControllerWebMvcTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"interval\":\"MENSUAL\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sessionId").value("cs_test_reuso"));
+                .andExpect(jsonPath("$.sessionId").value(REFERENCE));
     }
 
     @Test
@@ -232,20 +250,21 @@ class SuscripcionControllerWebMvcTest {
         when(cancelarSuscripcion.ejecutar(USUARIO, 7L))
                 .thenReturn(suscripcion(IntervaloPlan.MENSUAL, true));
 
-        mockMvc.perform(post("/api/v1/subscriptions/7/cancel").with(autenticado()))
+        mockMvc.perform(post("/api/v1/subscriptions/" + REFERENCE + "/cancel").with(autenticado()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.id").value(REFERENCE))
                 .andExpect(jsonPath("$.status").value("ACTIVA"))
                 .andExpect(jsonPath("$.cancelAtPeriodEnd").value(true));
     }
 
     @Test
-    void cancelarDeOtroUsuarioResponde403() throws Exception {
-        when(cancelarSuscripcion.ejecutar(any(), eq(7L)))
-                .thenThrow(new SuscripcionAjenaException("La suscripcion no pertenece al usuario"));
+    void cancelarDeOtroUsuarioResponde404AntesDeMutar() throws Exception {
+        when(sql.queryForList(any(String.class), eq(Long.class), eq(UUID.fromString(REFERENCE)), eq(USUARIO)))
+                .thenReturn(List.of());
 
-        mockMvc.perform(post("/api/v1/subscriptions/7/cancel").with(autenticado()))
-                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/subscriptions/" + REFERENCE + "/cancel").with(autenticado()))
+                .andExpect(status().isNotFound());
+        org.mockito.Mockito.verifyNoInteractions(cancelarSuscripcion);
     }
 
     @Test
@@ -253,7 +272,7 @@ class SuscripcionControllerWebMvcTest {
         when(cancelarSuscripcion.ejecutar(any(), eq(99L)))
                 .thenThrow(new RecursoNoEncontradoException("La suscripcion no existe"));
 
-        mockMvc.perform(post("/api/v1/subscriptions/99/cancel").with(autenticado()))
+        mockMvc.perform(post("/api/v1/subscriptions/" + UNKNOWN + "/cancel").with(autenticado()))
                 .andExpect(status().isNotFound());
     }
 
@@ -262,7 +281,7 @@ class SuscripcionControllerWebMvcTest {
         when(cambiarIntervalo.ejecutar(USUARIO, 7L, IntervaloPlan.ANUAL))
                 .thenReturn(suscripcion(IntervaloPlan.ANUAL, false));
 
-        mockMvc.perform(post("/api/v1/subscriptions/7/change-plan")
+        mockMvc.perform(post("/api/v1/subscriptions/" + REFERENCE + "/change-plan")
                         .with(autenticado())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"interval\":\"ANUAL\"}"))
@@ -273,7 +292,7 @@ class SuscripcionControllerWebMvcTest {
 
     @Test
     void cambiarIntervaloSinIntervaloResponde400() throws Exception {
-        mockMvc.perform(post("/api/v1/subscriptions/7/change-plan")
+        mockMvc.perform(post("/api/v1/subscriptions/" + REFERENCE + "/change-plan")
                         .with(autenticado())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))

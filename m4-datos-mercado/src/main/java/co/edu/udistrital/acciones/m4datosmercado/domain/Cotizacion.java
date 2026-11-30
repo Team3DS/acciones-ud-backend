@@ -17,7 +17,15 @@ public record Cotizacion(
         BigDecimal open,
         BigDecimal prevClose,
         BigDecimal spread,
-        BigDecimal marketCap) {
+        BigDecimal marketCap,
+        String source) {
+
+    public Cotizacion(String symbol, BigDecimal price, BigDecimal change, BigDecimal changePct,
+            Long volume, Instant timestamp, BigDecimal bid, BigDecimal ask, BigDecimal high,
+            BigDecimal low, BigDecimal open, BigDecimal prevClose, BigDecimal spread, BigDecimal marketCap) {
+        this(symbol, price, change, changePct, volume, timestamp, bid, ask, high, low, open,
+                prevClose, spread, marketCap, null);
+    }
 
     public Cotizacion {
         if (symbol == null || symbol.isBlank()) {

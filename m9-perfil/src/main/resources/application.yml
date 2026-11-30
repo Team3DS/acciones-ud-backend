@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: m9-perfil
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:perfil_db}
+    username: ${DB_USER:acciones_ud}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+server:
+  port: ${SERVER_PORT:8089}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+app:
+  jwt-secret: ${JWT_SECRET}
+  m1-base-url: ${M1_BASE_URL:http://m1-identidad:8081}
+  m3-base-url: ${M3_BASE_URL:http://m3-catalogo-mercados:8083}
+  m5-base-url: ${M5_BASE_URL:http://m5-ordenes-ejecucion:8085}
+  m6-base-url: ${M6_BASE_URL:http://m6-portafolio:8086}

@@ -11,4 +11,6 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
     CREATE DATABASE portafolio_db;
     CREATE DATABASE avisos_db;
     CREATE DATABASE pagos_db;
+    CREATE DATABASE perfil_db;
+    CREATE DATABASE administracion_db;
 EOSQL

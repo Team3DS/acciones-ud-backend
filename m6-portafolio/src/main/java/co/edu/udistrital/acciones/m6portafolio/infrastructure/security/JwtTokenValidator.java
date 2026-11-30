@@ -31,7 +31,7 @@ public class JwtTokenValidator {
                 .parseSignedClaims(token)
                 .getPayload();
         exigirExpiracion(claims);
-        return new AuthenticatedUser(identidad(claims.getSubject()), rolesDe(claims.get(CLAIM_ROLES)));
+        return new AuthenticatedUser(identidad(claims.getSubject()), rolesDe(claims.get(CLAIM_ROLES)), claims.getIssuer());
     }
 
     private static void exigirExpiracion(Claims claims) {

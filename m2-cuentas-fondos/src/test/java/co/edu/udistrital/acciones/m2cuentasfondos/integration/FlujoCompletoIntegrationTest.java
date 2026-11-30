@@ -143,7 +143,7 @@ class FlujoCompletoIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Map<String, Object> saldo() {
-        ResponseEntity<Map> respuesta = rest.exchange("/api/v1/accounts/" + USER_ID + "/balance",
+        ResponseEntity<Map> respuesta = rest.exchange("/api/v1/accounts/me/balance",
                 HttpMethod.GET, new HttpEntity<>(cabeceras(USER_ID, "INVERSIONISTA")), Map.class);
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.OK);
         return respuesta.getBody();

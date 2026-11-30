@@ -9,20 +9,21 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-acciones_ud}
       POSTGRES_MULTIPLE_DATABASES: identidad_db,fondos_db,catalogo_db,mercado_db,ordenes_db,portafolio_db,avisos_db,pagos_db
     ports:
-      - "5432:5432"
+      - "7001:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./init-multi-db.sh:/docker-entrypoint-initdb.d/init-multi-db.sh
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U acciones_ud"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$${POSTGRES_DB:-$$POSTGRES_USER}\""]
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   redis:
     image: redis:8-alpine
     ports:
-      - "6379:6379"
+      - "7002:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -30,6 +31,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+    restart: unless-stopped
 
   rabbitmq:
     image: rabbitmq:4-management-alpine
@@ -37,8 +39,8 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-acciones_ud}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-acciones_ud}
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "7003:5672"
+      - "7004:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -46,6 +48,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   # Service Discovery (opcional, para futuro)
   # eureka:
@@ -59,7 +62,7 @@ services:
       context: .
       dockerfile: gateway/Dockerfile
     ports:
-      - "8080:8080"
+      - "7005:8080"
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -75,7 +78,7 @@ services:
       context: .
       dockerfile: m1-identidad/Dockerfile
     ports:
-      - "8081:8081"
+      - "7006:8081"
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -108,7 +111,7 @@ services:
       context: .
       dockerfile: m2-cuentas-fondos/Dockerfile
     ports:
-      - "8082:8082"
+      - "7007:8082"
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -144,7 +147,7 @@ services:
       context: .
       dockerfile: m3-catalogo-mercados/Dockerfile
     ports:
-      - "8083:8083"
+      - "7008:8083"
     environment:
       - JWT_SECRET=${JWT_SECRET}
       - DB_HOST=postgres
@@ -174,7 +177,7 @@ services:
       context: .
       dockerfile: m4-datos-mercado/Dockerfile
     ports:
-      - "8084:8084"
+      - "7009:8084"
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -208,7 +211,7 @@ services:
       context: .
       dockerfile: m5-ordenes-ejecucion/Dockerfile
     ports:
-      - "8085:8085"
+      - "7010:8085"
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -241,7 +244,7 @@ services:
       context: .
       dockerfile: m6-portafolio/Dockerfile
     ports:
-      - "8086:8086"
+      - "7011:8086"
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -274,7 +277,7 @@ services:
       context: .
       dockerfile: m8-notificaciones/Dockerfile
     ports:
-      - "8088:8088"
+      - "7012:8088"
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -293,6 +296,7 @@ services:
       - JWT_SECRET=${JWT_SECRET}
       - M8_MAIL_KEY=${M8_MAIL_KEY}
       - M8_SERVICE_TOKEN=${M8_SERVICE_TOKEN:-}
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://accionesud.site}
       - M8_MONTHLY_ENABLED=${M8_MONTHLY_ENABLED:-false}
     depends_on:
       postgres:
@@ -309,7 +313,7 @@ services:
       context: .
       dockerfile: m10-suscripciones-pagos/Dockerfile
     ports:
-      - "8090:8090"
+      - "7013:8090"
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432

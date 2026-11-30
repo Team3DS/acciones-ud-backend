@@ -22,6 +22,44 @@ public interface CrearOrdenUseCase {
             BigDecimal precioLimite,
             BigDecimal precioActivacion,
             BigDecimal precioEstimado,
-            UUID clientOrderId
-    ) {}
+            UUID clientOrderId,
+            UUID authorizationChallengeId,
+            String authorizationCode) {
+        public CrearOrdenCommand(
+                Long usuarioId,
+                Long accionId,
+                String ticker,
+                TipoOrden tipoOrden,
+                LadoOrden ladoOrden,
+                VigenciaOrden vigenciaOrden,
+                Integer cantidad,
+                BigDecimal precioLimite,
+                BigDecimal precioActivacion,
+                BigDecimal precioEstimado,
+                UUID clientOrderId) {
+            this(
+                    usuarioId,
+                    accionId,
+                    ticker,
+                    tipoOrden,
+                    ladoOrden,
+                    vigenciaOrden,
+                    cantidad,
+                    precioLimite,
+                    precioActivacion,
+                    precioEstimado,
+                    clientOrderId,
+                    null,
+                    null);
+        }
+
+        @Override
+        public String toString() {
+            return "CrearOrdenCommand[usuarioId="
+                    + usuarioId
+                    + ", clientOrderId="
+                    + clientOrderId
+                    + "]";
+        }
+    }
 }

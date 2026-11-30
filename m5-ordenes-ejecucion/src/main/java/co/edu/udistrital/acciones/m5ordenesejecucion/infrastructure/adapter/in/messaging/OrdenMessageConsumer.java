@@ -4,6 +4,7 @@ import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.Alpaca
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.AlpacaOrderPort.AlpacaOrderRequest;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.AlpacaOrderPort.AlpacaOrderResponse;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.ConfirmacionEjecucionRepositoryPort;
+import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.EjecucionOrdenRepositoryPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.FondosClientPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.HistorialEstadoOrdenRepositoryPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.OrdenRepositoryPort;
@@ -45,6 +46,8 @@ public class OrdenMessageConsumer {
     private final AlpacaOrderPort alpacaOrderPort;
     private final PublicadorOrdenesPort publicador;
     private final ObjectMapper objectMapper;
+    private final EjecucionOrdenRepositoryPort ejecucionRepository;
+    private final co.edu.udistrital.acciones.m5ordenesejecucion.application.service.QueueOrderLifecycle queue;
 
     public OrdenMessageConsumer(OrdenRepositoryPort ordenRepository,
                                 HistorialEstadoOrdenRepositoryPort historialRepository,
@@ -53,7 +56,8 @@ public class OrdenMessageConsumer {
                                 PortafolioClientPort portafolioClient,
                                 AlpacaOrderPort alpacaOrderPort,
                                 PublicadorOrdenesPort publicador,
-                                ObjectMapper objectMapper) {
+                                ObjectMapper objectMapper,
+                                EjecucionOrdenRepositoryPort ejecucionRepository, co.edu.udistrital.acciones.m5ordenesejecucion.application.service.QueueOrderLifecycle queue) {
         this.ordenRepository = ordenRepository;
         this.historialRepository = historialRepository;
         this.confirmacionRepository = confirmacionRepository;
@@ -62,6 +66,8 @@ public class OrdenMessageConsumer {
         this.alpacaOrderPort = alpacaOrderPort;
         this.publicador = publicador;
         this.objectMapper = objectMapper;
+        this.ejecucionRepository = ejecucionRepository;
+        this.queue=queue;
     }
 
     @RabbitListener(queues = RabbitConfig.COLA_ORDENES, containerFactory = "m5ListenerContainerFactory")
@@ -84,90 +90,44 @@ public class OrdenMessageConsumer {
             }
         } catch (Exception ex) {
             log.error("Error al procesar mensaje con routingKey {}: {}", routingKey, ex.getMessage(), ex);
-        }
-    }
-
-    private void procesarAperturaMercado() {
-        // SAD RF-13: procesar ordenes encoladas y confirmadas en la siguiente apertura
-        List<Orden> encoladas = ordenRepository.findEncoladasListasParaEnvio();
-        log.info("Procesando apertura de mercado. {} órdenes encoladas encontradas.", encoladas.size());
-
-        for (Orden orden : encoladas) {
-            try {
-                if (orden.getLadoOrden() == LadoOrden.COMPRA) {
-                    BigDecimal montoReserva = orden.getPrecioEstimado().multiply(BigDecimal.valueOf(orden.getCantidad()));
-                    Long reservaFondosId = fondosClient.reservarFondos(
-                            String.valueOf(orden.getId()),
-                            orden.getUsuarioId(),
-                            montoReserva,
-                            "RES:" + orden.getClientOrderId()
-                    );
-                    orden.setReservaFondosId(reservaFondosId);
-                } else {
-                    Long reservaPosicionId = portafolioClient.reservarPosicion(
-                            String.valueOf(orden.getId()),
-                            orden.getUsuarioId(),
-                            orden.getTicker(),
-                            orden.getCantidad(),
-                            "RES:" + orden.getClientOrderId()
-                    );
-                    orden.setReservaPosicionId(reservaPosicionId);
-                }
-
-                AlpacaOrderRequest req = new AlpacaOrderRequest(
-                        orden.getTicker(),
-                        orden.getCantidad(),
-                        orden.getLadoOrden(),
-                        orden.getTipoOrden(),
-                        orden.getVigenciaOrden(),
-                        orden.getPrecioLimite(),
-                        orden.getPrecioActivacion(),
-                        orden.getClientOrderId()
-                );
-
-                AlpacaOrderResponse resp = alpacaOrderPort.enviarOrden(req);
-                orden.setBrokerOrderId(resp.id());
-                orden.setEstadoOrden(EstadoOrden.ENVIADA);
-                orden.setActualizadaEn(Instant.now());
-                ordenRepository.save(orden);
-
-                historialRepository.save(HistorialEstadoOrden.registrar(
-                        orden.getId(), EstadoOrden.ENVIADA, TipoActor.SISTEMA, null,
-                        "Apertura de mercado: orden encolada enviada al broker con brokerOrderId: " + resp.id()));
-
-                publicador.publicarOrdenCreada(
-                        UUID.randomUUID(),
-                        orden.getId(),
-                        orden.getUsuarioId(),
-                        orden.getTicker(),
-                        orden.getLadoOrden().name(),
-                        orden.getCantidad(),
-                        orden.getTipoOrden().name()
-                );
-            } catch (Exception ex) {
-                log.error("Error al procesar orden encolada {}: {}", orden.getId(), ex.getMessage());
+            if (RabbitConfig.ROUTING_M2_FONDOS_CONFIRMADOS.equals(routingKey)
+                    || RabbitConfig.ROUTING_M6_POSICIONES_ACTUALIZADAS.equals(routingKey)) {
+                // El acuse puede adelantar el commit de la ejecución de M5. Usar el reintento configurado y la DLQ.
+                throw new IllegalStateException("No se pudo registrar la confirmación de ejecución", ex);
             }
         }
     }
 
+    private void procesarAperturaMercado() {
+        for(Orden order:ordenRepository.findEncoladasListasParaEnvio())try{queue.process(order.getId());}catch(RuntimeException unavailable){log.warn("queue_open_retry orderId={}",order.getId());}
+    }
+
     private void procesarConfirmacionFondos(JsonNode json) {
-        if (json.has("executionId")) {
-            try {
-                Long executionId = json.get("executionId").asLong();
-                confirmacionRepository.save(new ConfirmacionEjecucion(
-                        executionId, ServicioParticipante.FONDOS, null, Instant.now()));
-            } catch (Exception ignored) {}
-        }
+        registrarConfirmacion(payload(json), ServicioParticipante.FONDOS, null);
     }
 
     private void procesarConfirmacionPortafolio(JsonNode json) {
-        if (json.has("executionId") && json.has("averageCost")) {
-            try {
-                Long executionId = json.get("executionId").asLong();
-                BigDecimal cost = new BigDecimal(json.get("averageCost").asText());
-                confirmacionRepository.save(new ConfirmacionEjecucion(
-                        executionId, ServicioParticipante.PORTAFOLIO, cost, Instant.now()));
-            } catch (Exception ignored) {}
+        JsonNode datos = payload(json);
+        if (datos.has("executionId") && datos.has("averageCost")) {
+            registrarConfirmacion(datos, ServicioParticipante.PORTAFOLIO,
+                    new BigDecimal(datos.get("averageCost").asText()));
         }
+    }
+
+    private static JsonNode payload(JsonNode json) {
+        return json.has("payload") ? json.get("payload") : json;
+    }
+
+    private void registrarConfirmacion(JsonNode datos, ServicioParticipante servicio, BigDecimal costoPromedio) {
+        if (!datos.has("executionId")) {
+            return;
+        }
+        String brokerExecutionId = datos.get("executionId").asText();
+        var ejecucion = ejecucionRepository.findByBrokerExecutionId(brokerExecutionId)
+                .orElseThrow(() -> new IllegalStateException("La ejecución " + brokerExecutionId + " aún no está registrada en M5"));
+        if (confirmacionRepository.findByEjecucionIdAndServicio(ejecucion.getId(), servicio).isPresent()) {
+            return;
+        }
+        confirmacionRepository.save(new ConfirmacionEjecucion(ejecucion.getId(), servicio, costoPromedio, Instant.now()));
     }
 }

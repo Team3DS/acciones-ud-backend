@@ -2,6 +2,8 @@ package co.edu.udistrital.acciones.m5ordenesejecucion.application.service;
 
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.CancelarOrdenUseCase;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.AlpacaOrderPort;
+import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.ConfirmacionEjecucionRepositoryPort;
+import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.EjecucionOrdenRepositoryPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.FondosClientPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.HistorialEstadoOrdenRepositoryPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.OrdenRepositoryPort;
@@ -13,7 +15,9 @@ import co.edu.udistrital.acciones.m5ordenesejecucion.domain.HistorialEstadoOrden
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.Orden;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.OutboxEvento;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.TipoActor;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,15 +37,20 @@ public class CancelarOrdenUseCaseImpl implements CancelarOrdenUseCase {
     private final AlpacaOrderPort alpacaOrderPort;
     private final PublicadorOrdenesPort publicador;
     private final ObjectMapper objectMapper;
+    private final EjecucionOrdenRepositoryPort ejecucionRepository;
+    private final ConfirmacionEjecucionRepositoryPort confirmacionRepository;
 
-    public CancelarOrdenUseCaseImpl(OrdenRepositoryPort ordenRepository,
-                                    HistorialEstadoOrdenRepositoryPort historialRepository,
-                                    OutboxEventoRepositoryPort outboxRepository,
-                                    FondosClientPort fondosClient,
-                                    PortafolioClientPort portafolioClient,
-                                    AlpacaOrderPort alpacaOrderPort,
-                                    PublicadorOrdenesPort publicador,
-                                    ObjectMapper objectMapper) {
+    public CancelarOrdenUseCaseImpl(
+            OrdenRepositoryPort ordenRepository,
+            HistorialEstadoOrdenRepositoryPort historialRepository,
+            OutboxEventoRepositoryPort outboxRepository,
+            FondosClientPort fondosClient,
+            PortafolioClientPort portafolioClient,
+            AlpacaOrderPort alpacaOrderPort,
+            PublicadorOrdenesPort publicador,
+            ObjectMapper objectMapper,
+            EjecucionOrdenRepositoryPort ejecucionRepository,
+            ConfirmacionEjecucionRepositoryPort confirmacionRepository) {
         this.ordenRepository = ordenRepository;
         this.historialRepository = historialRepository;
         this.outboxRepository = outboxRepository;
@@ -50,12 +59,19 @@ public class CancelarOrdenUseCaseImpl implements CancelarOrdenUseCase {
         this.alpacaOrderPort = alpacaOrderPort;
         this.publicador = publicador;
         this.objectMapper = objectMapper;
+        this.ejecucionRepository = ejecucionRepository;
+        this.confirmacionRepository = confirmacionRepository;
     }
 
     @Override
     public void ejecutar(Long ordenId, Long usuarioId, String motivo) {
-        Orden orden = ordenRepository.findById(ordenId)
-                .orElseThrow(() -> new IllegalArgumentException("Orden no encontrada: " + ordenId));
+        Orden orden =
+                ordenRepository
+                        .findByIdForUpdate(ordenId)
+                        .orElseThrow(
+                                () ->
+                                        new IllegalArgumentException(
+                                                "Orden no encontrada: " + ordenId));
 
         if (!orden.getUsuarioId().equals(usuarioId)) {
             throw new IllegalArgumentException("No tiene permisos para cancelar esta orden");
@@ -65,52 +81,102 @@ public class CancelarOrdenUseCaseImpl implements CancelarOrdenUseCase {
             return; // Idempotente
         }
 
-        if (orden.getEstadoOrden() == EstadoOrden.EJECUTADA) {
-            throw new IllegalStateException("La orden ya fue ejecutada y no se puede cancelar");
+        if (!java.util.Set.of(EstadoOrden.PENDIENTE, EstadoOrden.ENVIADA)
+                .contains(orden.getEstadoOrden())) {
+            throw new IllegalStateException(
+                    "Solo se pueden cancelar órdenes pendientes o enviadas sin ejecuciones");
         }
+        verificarSinEjecuciones(orden);
 
-        String motivoReal = (motivo != null && !motivo.isBlank()) ? motivo : "Cancelada por usuario";
+        String motivoReal =
+                (motivo != null && !motivo.isBlank()) ? motivo : "Cancelada por usuario";
 
         // Si la orden ya está en el broker
         if (orden.getBrokerOrderId() != null && !orden.getBrokerOrderId().isBlank()) {
-            try {
-                alpacaOrderPort.cancelarOrden(orden.getBrokerOrderId());
-            } catch (Exception ex) {
-                // Registrar intento
-            }
+            // Si el broker rechaza o no responde, conservar estado y reservas para no dejar una
+            // orden activa sin respaldo.
+            AlpacaOrderPort.AlpacaOrderResponse confirmada =
+                    alpacaOrderPort.cancelarOrden(orden.getBrokerOrderId());
+            verificarEjecucionesConciliadas(orden, confirmada);
         }
 
         // Liberar reservas locales si existen (SAD RF-34)
         if (orden.getReservaFondosId() != null) {
             try {
-                fondosClient.liberarReserva(orden.getReservaFondosId(), motivoReal);
-            } catch (Exception ignored) {}
+                fondosClient.liberarReserva(
+                        orden.getReservaFondosId(), orden.getUsuarioId(), motivoReal);
+            } catch (Exception ignored) {
+            }
         }
         if (orden.getReservaPosicionId() != null) {
             try {
-                portafolioClient.liberarReserva(orden.getReservaPosicionId(), motivoReal);
-            } catch (Exception ignored) {}
+                portafolioClient.liberarReserva(
+                        orden.getReservaPosicionId(), orden.getUsuarioId(), motivoReal);
+            } catch (Exception ignored) {
+            }
         }
 
         orden.setEstadoOrden(EstadoOrden.CANCELADA);
         orden.setActualizadaEn(Instant.now());
         ordenRepository.save(orden);
 
-        historialRepository.save(HistorialEstadoOrden.registrar(
-                orden.getId(), EstadoOrden.CANCELADA, TipoActor.USUARIO, usuarioId, motivoReal));
+        historialRepository.save(
+                HistorialEstadoOrden.registrar(
+                        orden.getId(),
+                        EstadoOrden.CANCELADA,
+                        TipoActor.USUARIO,
+                        usuarioId,
+                        motivoReal));
 
         UUID eventoCancelada = UUID.randomUUID();
         registrarOutbox(eventoCancelada, orden, motivoReal);
-        publicador.publicarOrdenCancelada(eventoCancelada, orden.getId(), orden.getUsuarioId(), motivoReal);
+        publicador.publicarOrdenCancelada(
+                eventoCancelada, orden.getId(), orden.getUsuarioId(), motivoReal);
     }
 
-    /** Guarda en el outbox el evento OrdenCancelada con el mismo sobre y eventId que el publicador directo. */
+    private void verificarEjecucionesConciliadas(
+            Orden orden, AlpacaOrderPort.AlpacaOrderResponse confirmada) {
+        if (confirmada == null
+                || confirmada.id() == null
+                || confirmada.status() == null
+                || !java.util.Set.of("canceled", "expired", "rejected")
+                        .contains(confirmada.status())) {
+            throw new IllegalStateException(
+                    "El broker todavía no confirmó la cancelación; se mantienen las reservas");
+        }
+        if (confirmada.filledQty() == null || confirmada.filledQty() != 0) {
+            throw new IllegalStateException(
+                    "La orden tiene ejecuciones o su cantidad ejecutada no está confirmada; se"
+                        + " mantienen las reservas");
+        }
+        verificarSinEjecuciones(orden);
+        orden.setBrokerOrderId(confirmada.id());
+    }
+
+    private void verificarSinEjecuciones(Orden orden) {
+        if (!ejecucionRepository.findByOrdenId(orden.getId()).isEmpty()) {
+            throw new IllegalStateException(
+                    "La orden ya tiene ejecuciones y no se puede cancelar; se mantienen las"
+                        + " reservas");
+        }
+    }
+
+    /**
+     * Guarda en el outbox el evento OrdenCancelada con el mismo sobre y eventId que el publicador
+     * directo.
+     */
     private void registrarOutbox(UUID eventId, Orden orden, String motivo) {
         try {
-            Map<String, Object> carga = EventosOrden.sobre(eventId, EventosOrden.ORDEN_CANCELADA, orden.getId(),
-                    EventosOrden.cancelada(orden.getId(), orden.getUsuarioId(), motivo));
+            Map<String, Object> carga =
+                    EventosOrden.sobre(
+                            eventId,
+                            EventosOrden.ORDEN_CANCELADA,
+                            orden.getId(),
+                            EventosOrden.cancelada(orden.getId(), orden.getUsuarioId(), motivo));
             String json = objectMapper.writeValueAsString(carga);
-            outboxRepository.save(OutboxEvento.crear("ORDEN", String.valueOf(orden.getId()), "OrdenCancelada", json));
+            outboxRepository.save(
+                    OutboxEvento.crear(
+                            "ORDEN", String.valueOf(orden.getId()), "OrdenCancelada", json));
         } catch (Exception ignored) {
         }
     }

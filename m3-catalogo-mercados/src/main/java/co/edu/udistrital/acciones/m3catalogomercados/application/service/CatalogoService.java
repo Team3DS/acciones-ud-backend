@@ -26,9 +26,16 @@ public class CatalogoService {
     private static final Pattern SYMBOL = Pattern.compile("[A-Z0-9][A-Z0-9.\\-]{0,19}");
     private static final Pattern CODE = Pattern.compile("[A-Z0-9_]{1,30}");
     private final CatalogoRepositoryPort repository;
+    private final RestrictionService restrictions;
 
     public CatalogoService(CatalogoRepositoryPort repository) {
+        this(repository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public CatalogoService(CatalogoRepositoryPort repository, RestrictionService restrictions) {
         this.repository = repository;
+        this.restrictions = restrictions;
     }
 
     public List<Mercado> mercados(Boolean enabled) {
@@ -135,7 +142,14 @@ public class CatalogoService {
                         .collect(Collectors.groupingBy(Instrumento::symbol));
         return normalizados.stream()
                 .map(symbol -> evaluar(symbol, porSimbolo.getOrDefault(symbol, List.of())))
+                .map(this::aplicarRestricciones)
                 .toList();
+    }
+
+    private ValidacionInstrumento aplicarRestricciones(ValidacionInstrumento result) {
+        if (restrictions != null && result.valid() && restrictions.isRestricted(result.symbol(), result.instrument().market().code(), java.time.Instant.now()))
+            return new ValidacionInstrumento(result.symbol(), false, MotivoElegibilidad.RESTRICCION_TEMPORAL, result.instrument());
+        return result;
     }
 
     private static ValidacionInstrumento evaluar(String symbol, List<Instrumento> encontrados) {

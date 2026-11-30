@@ -2,6 +2,7 @@ package co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.adapter.out
 
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.out.PublicadorOrdenesPort;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.service.EventosOrden;
+import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.MessageProperties;
@@ -29,9 +30,11 @@ public class PublicadorOrdenesAdapter implements PublicadorOrdenesPort {
     public static final String RK_ORDEN_RECHAZADA = EventosOrden.ORDEN_RECHAZADA;
 
     private final RabbitTemplate rabbitTemplate;
+    private final PublicOrderIds publicIds;
 
-    public PublicadorOrdenesAdapter(RabbitTemplate rabbitTemplate) {
+    public PublicadorOrdenesAdapter(RabbitTemplate rabbitTemplate, PublicOrderIds publicIds) {
         this.rabbitTemplate = rabbitTemplate;
+        this.publicIds = publicIds;
     }
 
     @Override
@@ -44,9 +47,11 @@ public class PublicadorOrdenesAdapter implements PublicadorOrdenesPort {
     @Override
     public void publicarOrdenEjecutada(UUID eventId, String executionId, Long ordenId, Long userId,
                                        String symbol, String side, Integer quantity,
-                                       BigDecimal price, BigDecimal commission, Instant executedAt) {
+                                       BigDecimal price, BigDecimal commission, Instant executedAt,
+                                       boolean finalExecution, Integer expectedExecutionCount) {
         enviar(eventId, RK_ORDEN_EJECUTADA, ordenId,
-                EventosOrden.ejecutada(executionId, ordenId, userId, symbol, side, quantity, price, commission, executedAt));
+                EventosOrden.ejecutada(executionId, ordenId, userId, symbol, side, quantity, price, commission, executedAt,
+                        finalExecution, expectedExecutionCount));
     }
 
     @Override
@@ -60,8 +65,8 @@ public class PublicadorOrdenesAdapter implements PublicadorOrdenesPort {
     }
 
     private void enviar(UUID eventId, String routingKey, Long ordenId, Map<String, Object> payload) {
-        Map<String, Object> sobre = EventosOrden.sobre(eventId, routingKey, ordenId, payload);
         try {
+            Map<String, Object> sobre = publicIds.event(EventosOrden.sobre(eventId, routingKey, ordenId, payload));
             rabbitTemplate.convertAndSend(EXCHANGE, routingKey, sobre, m -> {
                 m.getMessageProperties().setContentType(MessageProperties.CONTENT_TYPE_JSON);
                 m.getMessageProperties().setMessageId(eventId.toString());

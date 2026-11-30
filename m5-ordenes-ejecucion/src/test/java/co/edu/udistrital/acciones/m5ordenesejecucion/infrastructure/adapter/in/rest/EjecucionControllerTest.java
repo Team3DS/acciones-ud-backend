@@ -1,5 +1,7 @@
 package co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.adapter.in.rest;
 
+import co.edu.udistrital.acciones.m5ordenesejecucion.testing.PublicOrderIdsFixture;
+
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.ConsultarEjecucionesUseCase;
 import co.edu.udistrital.acciones.m5ordenesejecucion.application.port.in.ConsultarOrdenUseCase;
 import co.edu.udistrital.acciones.m5ordenesejecucion.domain.EjecucionOrden;
@@ -34,7 +36,7 @@ class EjecucionControllerTest {
 
     @BeforeEach
     void setUp() {
-        controller = new EjecucionController(consultarEjecuciones, consultarOrden);
+        controller = new EjecucionController(consultarEjecuciones, consultarOrden, PublicOrderIdsFixture.aliases());
     }
 
     private static ConsultarEjecucionesUseCase.ResumenEjecucionesResponse resumen(Instant desde, Instant hasta) {
@@ -82,10 +84,10 @@ class EjecucionControllerTest {
         when(consultarEjecuciones.buscarPorId(5L)).thenReturn(ejecucion);
         when(consultarOrden.buscarPorId(10L)).thenReturn(orden);
 
-        ResponseEntity<EjecucionOrden> respuesta = controller.detalle(5L, usuario);
+        ResponseEntity<co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds.PublicFill> respuesta = controller.detalle(PublicOrderIdsFixture.reference(5), usuario);
 
         assertEquals(HttpStatus.OK, respuesta.getStatusCode());
-        assertSame(ejecucion, respuesta.getBody());
+        assertEquals(java.util.UUID.fromString(PublicOrderIdsFixture.reference(ejecucion.getId())), respuesta.getBody().id());
     }
 
     @Test
@@ -99,8 +101,8 @@ class EjecucionControllerTest {
         when(consultarEjecuciones.buscarPorId(6L)).thenReturn(ejecucion);
         when(consultarOrden.buscarPorId(11L)).thenReturn(orden);
 
-        assertEquals(HttpStatus.FORBIDDEN, controller.detalle(6L, usuario).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, controller.detalle(PublicOrderIdsFixture.reference(6), usuario).getStatusCode());
         AuthenticatedUser admin = new AuthenticatedUser(1L, Set.of(AuthenticatedUser.ROL_ADMINISTRADOR));
-        assertEquals(HttpStatus.OK, controller.detalle(6L, admin).getStatusCode());
+        assertEquals(HttpStatus.OK, controller.detalle(PublicOrderIdsFixture.reference(6), admin).getStatusCode());
     }
 }

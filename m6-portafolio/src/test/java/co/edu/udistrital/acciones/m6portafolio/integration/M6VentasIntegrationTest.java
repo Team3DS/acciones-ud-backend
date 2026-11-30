@@ -28,7 +28,7 @@ class M6VentasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ventaCompletaConReservaCalculaElPnlRealizado() {
         long userId = 6601L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 6601L, "EXE-6601", "AAPL", "20", "185.00");
 
         ResponseEntity<Map> reserva = reservar(token, userId, 660101L, "AAPL", "10", "clave-6601");
@@ -57,7 +57,7 @@ class M6VentasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ventaParcialYLuegoSegundaVentaCompletaLaReserva() {
         long userId = 6102L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 6102L, "EXE-6102", "AAPL", "20", "185.00");
         reservar(token, userId, 610201L, "AAPL", "10", "clave-6102");
 
@@ -94,7 +94,7 @@ class M6VentasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ventaDesdeDisponibleDespuesDeLiberar() {
         long userId = 6103L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 6103L, "EXE-6103", "AAPL", "20", "185.00");
         ResponseEntity<Map> reserva = reservar(token, userId, 610301L, "AAPL", "10", "clave-6103");
         liberar(token, idReserva(reserva), "cancelada");
@@ -112,7 +112,7 @@ class M6VentasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ventaMayorQueLoPendienteResponde422() {
         long userId = 6104L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 6104L, "EXE-6104", "AAPL", "10", "185.00");
         reservar(token, userId, 610401L, "AAPL", "5", "clave-6104");
 
@@ -128,7 +128,7 @@ class M6VentasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ventaRepetidaNoAplicaDobleMovimiento() {
         long userId = 6105L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 6105L, "EXE-6105", "AAPL", "20", "185.00");
 
         ResponseEntity<Map> primera = updates(token, userId, 6105L, "EXE-6105-S", "AAPL",
@@ -147,7 +147,7 @@ class M6VentasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void liberarReservaConfirmadaResponde409() {
         long userId = 6106L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 6106L, "EXE-6106", "AAPL", "10", "185.00");
         ResponseEntity<Map> reserva = reservar(token, userId, 610601L, "AAPL", "10", "clave-6106");
         long reservaId = idReserva(reserva);
@@ -161,7 +161,7 @@ class M6VentasIntegrationTest extends AbstractIntegrationTest {
     @Test
     void portafolioMuestraElPnlRealizado() {
         long userId = 6107L;
-        String token = TokenTestFactory.token(userId, "INVERSIONISTA");
+        String token = TokenTestFactory.coordinador(userId);
         comprar(token, userId, 6107L, "EXE-6107", "AAPL", "20", "185.00");
         reservar(token, userId, 610701L, "AAPL", "10", "clave-6107");
         updates(token, userId, 610701L, "EXE-6107-S", "AAPL", "SELL", "10", "200.00");

@@ -18,6 +18,7 @@ public class OrdenRepositoryAdapter implements OrdenRepositoryPort {
             EstadoOrden.EN_EJECUCION, EstadoOrden.PARCIALMENTE_EJECUTADA);
 
     private final OrdenJpaRepository jpaRepository;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
 
     public OrdenRepositoryAdapter(OrdenJpaRepository jpaRepository) {
         this.jpaRepository = jpaRepository;
@@ -27,6 +28,8 @@ public class OrdenRepositoryAdapter implements OrdenRepositoryPort {
     public Optional<Orden> findById(Long id) {
         return jpaRepository.findById(id).map(OrdenEntity::toDomain);
     }
+
+    @Override public Optional<Orden> findByIdForUpdate(Long id){return jpaRepository.findByIdForUpdate(id).map(entity->{if(entityManager!=null)entityManager.refresh(entity,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);return entity.toDomain();});}
 
     @Override
     public Optional<Orden> findByClientOrderId(UUID clientOrderId) {

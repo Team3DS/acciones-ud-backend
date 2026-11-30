@@ -4,7 +4,8 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 
 @Entity
-@Table(name = "usuario")
+@Table(name = "usuario", uniqueConstraints = @UniqueConstraint(
+        name = "ux_usuario_numero_documento_hash", columnNames = "numero_documento_hash"))
 public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -68,6 +69,7 @@ public class User {
     public String getNombres() { return nombres; }
     public String getApellidos() { return apellidos; }
     public String getCorreo() { return correo; }
+    public byte[] getNumeroDocumentoHash() { return numeroDocumentoHash; }
     public String getNivelInversionista() { return nivelInversionista; }
     public String getEstadoUsuario() { return estadoUsuario; }
     public Boolean getSolicitaReporteMensual() { return solicitaReporteMensual; }
@@ -87,4 +89,8 @@ public class User {
     public void setCreadoEn(OffsetDateTime creadoEn) { this.creadoEn = creadoEn; }
     public void setActualizadoEn(OffsetDateTime actualizadoEn) { this.actualizadoEn = actualizadoEn; }
     public void setPoliticaAceptadaEn(OffsetDateTime politicaAceptadaEn) { this.politicaAceptadaEn = politicaAceptadaEn; }
+    public void setAceptoPoliticaDatos(Boolean aceptoPoliticaDatos) { this.aceptoPoliticaDatos = aceptoPoliticaDatos; }
+    public void setSolicitaReporteMensual(Boolean solicitaReporteMensual) { this.solicitaReporteMensual = solicitaReporteMensual; }
+    public void setEstadoUsuario(String estadoUsuario) { this.estadoUsuario = estadoUsuario; }
+    public void setCorreoVerificadoEn(OffsetDateTime correoVerificadoEn) { this.correoVerificadoEn = correoVerificadoEn; }
 }

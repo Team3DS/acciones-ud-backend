@@ -32,6 +32,8 @@ public class SecurityConfig {
                                                 "/swagger-ui/**",
                                                 "/swagger-ui.html")
                                         .permitAll()
+                                        .requestMatchers("/api/v1/catalog/restrictions", "/api/v1/catalog/restrictions/**")
+                                        .hasRole("ADMINISTRADOR")
                                         .requestMatchers(
                                                 org.springframework.http.HttpMethod.POST,
                                                 "/api/v1/catalog/markets",

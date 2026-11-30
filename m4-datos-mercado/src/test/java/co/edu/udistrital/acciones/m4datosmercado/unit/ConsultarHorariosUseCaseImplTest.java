@@ -2,6 +2,7 @@ package co.edu.udistrital.acciones.m4datosmercado.unit;
 
 import co.edu.udistrital.acciones.m4datosmercado.application.port.in.ConsultarHorariosUseCase;
 import co.edu.udistrital.acciones.m4datosmercado.application.port.out.CatalogoClientPort;
+import co.edu.udistrital.acciones.m4datosmercado.application.port.out.MarketCalendarPort;
 import co.edu.udistrital.acciones.m4datosmercado.application.usecase.ConsultarHorariosUseCaseImpl;
 import co.edu.udistrital.acciones.m4datosmercado.domain.EstadoMercado;
 import co.edu.udistrital.acciones.m4datosmercado.domain.HorarioMercado;
@@ -25,11 +26,14 @@ class ConsultarHorariosUseCaseImplTest {
     @Mock
     CatalogoClientPort catalogoPort;
 
+    @Mock
+    MarketCalendarPort calendarPort;
+
     ConsultarHorariosUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        useCase = new ConsultarHorariosUseCaseImpl(catalogoPort);
+        useCase = new ConsultarHorariosUseCaseImpl(catalogoPort, calendarPort);
     }
 
     @Test
@@ -46,10 +50,11 @@ class ConsultarHorariosUseCaseImplTest {
     @Test
     void obtenerEstado() {
         Instant now = Instant.now();
-        when(catalogoPort.obtenerEstadoMercado("XNYS", now)).thenReturn(EstadoMercado.ABIERTO);
+        when(calendarPort.obtenerEstado("XNYS", now)).thenReturn(EstadoMercado.ABIERTO);
 
         EstadoMercado result = useCase.obtenerEstado("XNYS", now);
 
         assertEquals(EstadoMercado.ABIERTO, result);
+        verifyNoInteractions(catalogoPort);
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.io.IOException;
 import java.util.List;
@@ -72,7 +73,6 @@ class JwtAuthenticationFilterTest {
     @Test
     void doFilterInternalSinCabecera() throws ServletException, IOException {
         when(request.getHeader("Authorization")).thenReturn(null);
-        when(request.getHeader("X-User-Id")).thenReturn(null);
 
         filtro.doFilterInternal(request, response, cadena);
 
@@ -106,19 +106,44 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void doFilterInternalConXUserId() throws ServletException, IOException {
-        configurarSecurityContext();
-        when(request.getHeader("Authorization")).thenReturn(null);
-        when(request.getHeader("X-User-Id")).thenReturn("42");
-        when(request.getHeader("X-User-Roles")).thenReturn("USER,ADMIN");
+    void cabecerasDeIdentidadSinJwtNoAutentican() throws ServletException, IOException {
+        MockHttpServletRequest forged = new MockHttpServletRequest();
+        forged.addHeader("X-User-Id", "42");
+        forged.addHeader("X-User-Roles", "USER,ADMIN");
 
-        filtro.doFilterInternal(request, response, cadena);
+        filtro.doFilterInternal(forged, response, cadena);
 
-        verify(cadena).doFilter(request, response);
-        assertThat(capturedAuthentication).isNotNull();
-        AuthenticatedUser usuario = (AuthenticatedUser) capturedAuthentication.getPrincipal();
-        assertThat(usuario.userId()).isEqualTo(42L);
-        assertThat(usuario.roles()).containsExactlyInAnyOrder("USER", "ADMIN");
+        verify(cadena).doFilter(forged, response);
+        verify(validador, never()).validar(any());
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void cabecerasForjadasNoRecuperanUnJwtInvalido() throws ServletException, IOException {
+        MockHttpServletRequest forged = new MockHttpServletRequest();
+        forged.addHeader("Authorization", "Bearer invalid");
+        forged.addHeader("X-User-Id", "42");
+        forged.addHeader("X-User-Roles", "ADMINISTRADOR");
+        when(validador.validar("invalid")).thenThrow(new JwtException("Firma inválida"));
+
+        filtro.doFilterInternal(forged, response, cadena);
+
+        verify(cadena).doFilter(forged, response);
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void cabecerasForjadasNoCambianLaIdentidadNiRolesDelJwt() throws ServletException, IOException {
+        MockHttpServletRequest forged = new MockHttpServletRequest();
+        forged.addHeader("Authorization", "Bearer valid");
+        forged.addHeader("X-User-Id", "42");
+        forged.addHeader("X-User-Roles", "ADMINISTRADOR");
+        AuthenticatedUser owner = new AuthenticatedUser(7L, Set.of("INVERSIONISTA"));
+        when(validador.validar("valid")).thenReturn(owner);
+
+        filtro.doFilterInternal(forged, response, cadena);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal()).isEqualTo(owner);
     }
 
     @Test

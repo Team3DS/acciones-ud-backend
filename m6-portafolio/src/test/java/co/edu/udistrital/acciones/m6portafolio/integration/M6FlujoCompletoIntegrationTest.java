@@ -48,7 +48,7 @@ class M6FlujoCompletoIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private ValorarPosicionesUseCase valorarPosiciones;
 
-    private final String token = TokenTestFactory.token(USER_ID, "INVERSIONISTA");
+    private final String token = TokenTestFactory.coordinador(USER_ID);
 
     @AfterEach
     void limpiarEscenario() {

@@ -43,6 +43,21 @@ public final class TokenTestFactory {
                 clave(SECRETO), Jwts.SIG.HS256);
     }
 
+    public static String coordinador(long userId) {
+        return conEmisor(userId, "m5-ordenes-ejecucion", "INVERSIONISTA");
+    }
+
+    public static String conEmisor(long userId, String issuer, String... roles) {
+        return Jwts.builder()
+                .subject(String.valueOf(userId))
+                .issuer(issuer)
+                .issuedAt(Date.from(Instant.now()))
+                .expiration(Date.from(Instant.now().plusSeconds(600)))
+                .claim("roles", List.of(roles))
+                .signWith(clave(SECRETO), Jwts.SIG.HS256)
+                .compact();
+    }
+
     public static String tokenHmac512(long userId, String... roles) {
         return construir(String.valueOf(userId), Instant.now().plusSeconds(600), List.of(roles),
                 clave(SECRETO), Jwts.SIG.HS512);

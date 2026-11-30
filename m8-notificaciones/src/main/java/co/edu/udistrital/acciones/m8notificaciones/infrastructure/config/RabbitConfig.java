@@ -46,9 +46,12 @@ public class RabbitConfig {
         for (String key :
                 new String[] {
                     "m1.usuario.registrado",
+                    "m1.registro.verificacion.solicitada",
                     "m1.mfa.solicitado",
+                    "m1.operacion.autorizacion.solicitada",
                     "m1.verificacion.solicitada",
                     "m1.recuperacion.solicitada",
+                    "m1.recuperacion.completada",
                     "m2.movimiento.creado",
                     "m2.fondos.reservados",
                     "m2.fondos.confirmados",

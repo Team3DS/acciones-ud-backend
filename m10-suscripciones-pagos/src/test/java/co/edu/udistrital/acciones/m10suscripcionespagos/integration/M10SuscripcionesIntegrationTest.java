@@ -115,7 +115,8 @@ class M10SuscripcionesIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode cuerpo = json.readTree(respuesta.getBody());
-        assertThat(cuerpo.path("userId").asLong()).isEqualTo(USUARIO_ACTIVO);
+        assertThat(cuerpo.has("userId")).isFalse();
+        assertThat(java.util.UUID.fromString(cuerpo.path("subscription").path("id").asText()).version()).isEqualTo(7);
         assertThat(cuerpo.path("premium").asBoolean()).isTrue();
         assertThat(cuerpo.path("validUntil").asText()).isEqualTo("2027-01-01T00:00:00Z");
         assertThat(cuerpo.path("subscription").path("plan").asText()).isEqualTo("Acciones UD Premium");
