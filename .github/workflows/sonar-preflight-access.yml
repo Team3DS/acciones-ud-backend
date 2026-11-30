@@ -1,0 +1,36 @@
+name: Sonar preflight access
+
+on:
+  push:
+    branches: [sync/vm-20261130]
+
+permissions:
+  contents: read
+
+jobs:
+  project-access:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Inspect analysis permissions without exposing credentials
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: python
+        run: |
+          import base64, json, os, urllib.request, urllib.error
+          token = os.environ["SONAR_TOKEN"]
+          headers = {"Authorization": "Basic " + base64.b64encode((token + ":").encode()).decode()}
+          def get(path):
+              request = urllib.request.Request("https://sonarcloud.io/api/" + path, headers=headers)
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      return response.status, json.load(response)
+              except urllib.error.HTTPError as error:
+                  return error.code, {}
+          results = {"tokenConfigured": bool(token)}
+          for name, key in [("backend", "Team3DS_acciones-ud-backend"), ("frontend", "Team3DS_acciones-ud-frontend")]:
+              status, data = get("ce/activity?component=" + key + "&status=PENDING,IN_PROGRESS&ps=1")
+              nav_status, nav = get("navigation/component?component=" + key)
+              results[name] = {"administrationProbeStatus": status, "queuedOrRunning": len(data.get("tasks", [])), "navigationStatus": nav_status, "automaticAnalysisEnabled": nav.get("autoscanEnabled"), "qualityGate": nav.get("qualityGate", {}).get("name")}
+          print(json.dumps(results, sort_keys=True))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+              output.write("```json\n" + json.dumps(results, indent=2) + "\n```\n")
