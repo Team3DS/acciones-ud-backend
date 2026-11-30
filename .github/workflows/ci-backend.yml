@@ -57,6 +57,7 @@ jobs:
             -Dsonar.coverage.jacoco.xmlReportPaths=**/target/site/jacoco/jacoco.xml
             -Dsonar.coverage.exclusions=**/domain/**
             -Dsonar.java.binaries=*/target/classes
+            -Dsonar.java.test.binaries=*/target/test-classes
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
             -Dsonar.issue.ignore.multicriteria=e1
@@ -119,6 +120,14 @@ jobs:
           load: true
           tags: team3ds/m4-datos-mercado:ci-${{ github.sha }}
 
+      - name: Build M5 Ordenes image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: m5-ordenes-ejecucion/Dockerfile
+          load: true
+          tags: team3ds/m5-ordenes-ejecucion:ci-${{ github.sha }}
+
       - name: Build M8 Notificaciones image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
@@ -134,6 +143,30 @@ jobs:
           file: m10-suscripciones-pagos/Dockerfile
           load: true
           tags: team3ds/m10-suscripciones-pagos:ci-${{ github.sha }}
+
+      - name: Build M9 Perfil image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: m9-perfil/Dockerfile
+          load: true
+          tags: team3ds/m9-perfil:ci-${{ github.sha }}
+
+      - name: Build M11 Reportes image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: m11-reportes/Dockerfile
+          load: true
+          tags: team3ds/m11-reportes:ci-${{ github.sha }}
+
+      - name: Build M13 Administracion image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: m13-administracion/Dockerfile
+          load: true
+          tags: team3ds/m13-administracion:ci-${{ github.sha }}
 
       - name: Build Gateway image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
