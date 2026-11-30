@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/backend-pr36-sonar-review.yml]
 permissions:
   contents: read
+  pull-requests: read
 jobs:
   review-exact-pr-source:
     runs-on: ubuntu-24.04
@@ -20,6 +21,7 @@ jobs:
       - name: Wait for PR36 analysis and review only confirmed bearer-only CSRF findings
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         shell: python
         run: |
           import base64, json, os, subprocess, time, urllib.parse, urllib.request
@@ -38,7 +40,7 @@ jobs:
                   return json.loads(raw) if raw else {}
           def github(path):
               query=urllib.request.Request("https://api.github.com/repos/Team3DS/acciones-ud-backend/"+path,
-                  headers={"Accept":"application/vnd.github+json","User-Agent":"Soltech-reviewed-source"})
+                  headers={"Authorization":"Bearer "+os.environ["GITHUB_TOKEN"],"Accept":"application/vnd.github+json","User-Agent":"Soltech-reviewed-source"})
               with urllib.request.urlopen(query,timeout=30) as response:
                   return json.load(response)
           expected_base="0cca92975e1784fe521c7ede0899888577dffb52"
