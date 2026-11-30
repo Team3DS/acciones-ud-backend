@@ -63,7 +63,7 @@ public class PublicNotificationIds {
     /** Historical daily reports may contain several numeric order labels without an order FK. */
     public String text(long owner, String text) {
         if (text == null) return null;
-        var matcher = java.util.regex.Pattern.compile("(?i)\\borden\\s*#?\\s*([0-9]{1,19})(?![\\w-])").matcher(text);
+        var matcher = java.util.regex.Pattern.compile("(?iuU)\\borden\\s*+(?:#\\s*+)?([0-9]{1,19}+)(?![\\w-])").matcher(text);
         var sanitized = new StringBuilder();
         while (matcher.find()) {
             UUID reference = null;

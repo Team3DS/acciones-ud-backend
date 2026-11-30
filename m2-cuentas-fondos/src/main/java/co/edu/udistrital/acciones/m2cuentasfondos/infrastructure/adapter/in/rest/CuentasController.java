@@ -109,6 +109,6 @@ public class CuentasController {
     private static String publicDescription(MovimientoResponse movement) {
         String text = movement.description();
         if (text == null || "DEPOSITO".equals(movement.type()) || "RETIRO".equals(movement.type())) return text;
-        return text.replaceAll("(?i)\\b(orden|reserva|ejecuci[oó]n|order|reservation|execution)\\s*[:#]?\\s+[0-9]+(?![\\w-])", "$1 solicitada");
+        return text.replaceAll("(?iuU)\\b(orden|reserva|ejecuci[oó]n|order|reservation|execution)(?:\\s*+[:#])?\\s++[0-9]++(?![\\w-])", "$1 solicitada");
     }
 }

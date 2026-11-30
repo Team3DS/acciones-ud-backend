@@ -81,7 +81,7 @@ public class PublicOrderIds {
 
     public static String publicText(String text) {
         if (text == null) return null;
-        return text.replaceAll("(?i)\\b(orden|order|ejecuci[oó]n|execution|reserva|reservation)(?: (?:no encontrada?|de fondos|de posici[oó]n))?\\s*[:#]?\\s+[0-9]+(?![\\w-])", "$1 indicada");
+        return text.replaceAll("(?iuU)\\b(orden|order|ejecuci[oó]n|execution|reserva|reservation)(?: (?:no encontrada?|de fondos|de posici[oó]n))?(?:\\s*+[:#])?\\s++[0-9]++(?![\\w-])", "$1 indicada");
     }
 
     private static ResponseStatusException missing() {
