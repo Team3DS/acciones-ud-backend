@@ -1,0 +1,67 @@
+name: Align descriptive Sonar metadata with reviewed POM
+on:
+  push:
+    branches: [quality/frontend-preflight-20261130]
+    paths: [.github/workflows/backend-sonar-description.yml]
+permissions:
+  contents: read
+jobs:
+  descriptive-metadata-only:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout the exact reviewed POM
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5cbd13b842aeaf5ecc9410ef19cfad8e41c64d58
+          persist-credentials: false
+          path: backend-source
+      - name: Update only description if supported and preserve original settings otherwise
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: python
+        run: |
+          import base64,json,os,urllib.error,urllib.parse,urllib.request,xml.etree.ElementTree as ET
+          project="Team3DS_acciones-ud-backend"
+          key="sonar.projectDescription"
+          desired=ET.parse("backend-source/pom.xml").getroot().find("{http://maven.apache.org/POM/4.0.0}description").text
+          headers={"Authorization":"Basic "+base64.b64encode((os.environ["SONAR_TOKEN"]+":").encode()).decode()}
+          def request(path,data=None):
+              body=urllib.parse.urlencode(data).encode() if data is not None else None
+              with urllib.request.urlopen(urllib.request.Request("https://sonarcloud.io/api/"+path,data=body,headers=headers),timeout=30) as response:
+                  raw=response.read()
+                  return json.loads(raw) if raw else {}
+          before=request("navigation/component?component="+project)
+          settings_path="settings/values?"+urllib.parse.urlencode({"component":project,"keys":key})
+          old=request(settings_path)
+          attempted=False
+          supported=True
+          api_status=None
+          if before.get("description")!=desired:
+              attempted=True
+              try:
+                  request("settings/set",{"component":project,"key":key,"value":desired})
+                  api_status=204
+              except urllib.error.HTTPError as error:
+                  if error.code not in (400,404):
+                      raise
+                  supported=False
+                  api_status=error.code
+          current=request("navigation/component?component="+project)
+          applied=current.get("description")==desired
+          restored=True
+          if attempted and supported and not applied:
+              previous=next((item for item in old.get("settings",[]) if item["key"]==key),None)
+              if previous is None or previous.get("inherited"):
+                  request("settings/reset",{"component":project,"keys":key})
+              else:
+                  request("settings/set",{"component":project,"key":key,"value":previous["value"]})
+              restored=request(settings_path)==old
+              current=request("navigation/component?component="+project)
+          preserved=(current["qualityGate"]==before["qualityGate"] and current["qualityProfiles"]==before["qualityProfiles"]
+              and current["autoscanEnabled"]==before["autoscanEnabled"])
+          identity_preserved=current["key"]==before["key"] and current["name"]==before["name"]
+          print(json.dumps({"beforeDescription":before.get("description"),"requestedDescription":desired,"currentDescription":current.get("description"),
+              "attempted":attempted,"settingApiStatus":api_status,"applied":applied,"originalSettingRestoredWhenNotApplied":restored,
+              "qualityPolicyAndAnalysisMethodPreserved":preserved,"nameAndKeyPreserved":identity_preserved},ensure_ascii=False))
+          if not preserved or not identity_preserved or not restored:
+              raise RuntimeError("Original state could not be verified")
