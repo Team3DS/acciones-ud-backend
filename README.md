@@ -4,6 +4,8 @@ Acciones UD es la plataforma académica de inversión de Soltech, desarrollada p
 
 El backend contiene once microservicios de negocio y un gateway. La entrega publicada el 29 de noviembre de 2026 incorpora perfiles, reportes, administración, separación de roles, revisión de importes en el servidor e identificadores públicos UUIDv7. La versión Maven continúa siendo `0.0.1-SNAPSHOT`.
 
+La referencia de arquitectura y contratos de esta edición es [Estado publicado](docs/estado-publicado.md). Los enlaces a la wiki se identifican allí como diseño histórico del 16 de noviembre de 2026.
+
 ## Servicios y datos
 
 | Servicio | Puerto interno | Datos propios | Responsabilidad |
