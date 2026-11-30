@@ -13,6 +13,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfiguration {
     @Bean public Clock clock() { return Clock.systemUTC(); }
     @Bean public SecurityFilterChain security(HttpSecurity http, JwtTokens tokens) throws Exception {
+        // JWT is accepted only from the explicit Authorization header. Cookies, Basic auth and sessions do not authenticate.
         return http.csrf(c -> c.disable()).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll().anyRequest().authenticated())
             .exceptionHandling(e -> e.authenticationEntryPoint((r,s,x) -> {

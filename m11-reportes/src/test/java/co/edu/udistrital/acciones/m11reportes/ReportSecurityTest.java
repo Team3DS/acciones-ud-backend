@@ -72,6 +72,19 @@ class ReportSecurityTest {
         mvc.perform(get("/api/v1/reports/pnl?zone=Invalid/Zone").header("Authorization","Bearer "+token(7,null,List.of("INVERSIONISTA")))).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/reports/pnl?from=invalid-date").header("Authorization","Bearer "+token(7,null,List.of("INVERSIONISTA")))).andExpect(status().isBadRequest());verifyNoInteractions(reports);
     }
+    @Test void ambientCookiesSessionAndBasicCredentialsCannotAuthenticate() throws Exception {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        session.setAttribute("SPRING_SECURITY_CONTEXT", new org.springframework.security.core.context.SecurityContextImpl(
+            org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                "7", null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMINISTRADOR")))));
+        mvc.perform(get("/api/v1/reports/pnl").session(session)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/reports/pnl").cookie(new jakarta.servlet.http.Cookie("access_token", "ambient-token"),
+                new jakarta.servlet.http.Cookie("JSESSIONID", "ambient-session"))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/reports/pnl").header("Authorization", "Basic dXNlcjpwYXNz"))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(reports,remote);
+    }
+
     private String token(long id,String issuer,List<String> roles) {
         return Jwts.builder().subject(Long.toString(id)).issuer(issuer).claim("roles",roles).expiration(Date.from(Instant.now().plusSeconds(60)))
             .signWith(Keys.hmacShaKeyFor("report-security-tests-at-least-thirty-two-bytes".getBytes(StandardCharsets.UTF_8))).compact();

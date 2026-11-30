@@ -53,6 +53,19 @@ class AdminSecurityTest {
                 .header("Idempotency-Key","command").contentType("application/json").content("{\"rate\":0.02,\"reason\":\"Ajuste\",\"password\":\"dummy-private-field\"}"))
             .andExpect(status().isBadRequest());verifyNoInteractions(audit);
     }
+    @Test void ambientCookiesSessionAndBasicCredentialsCannotAuthenticate() throws Exception {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        session.setAttribute("SPRING_SECURITY_CONTEXT", new org.springframework.security.core.context.SecurityContextImpl(
+            org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                "7", null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMINISTRADOR")))));
+        mvc.perform(get("/api/v1/admin/commissions").session(session)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/commissions").cookie(new jakarta.servlet.http.Cookie("access_token", "ambient-token"),
+                new jakarta.servlet.http.Cookie("JSESSIONID", "ambient-session"))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/commissions").header("Authorization", "Basic dXNlcjpwYXNz"))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(audit,remote);
+    }
+
     private String token(List<String> roles) {
         return Jwts.builder().subject("7").claim("roles",roles).expiration(Date.from(Instant.now().plusSeconds(60)))
             .signWith(Keys.hmacShaKeyFor("admin-security-tests-at-least-thirty-two-bytes".getBytes(StandardCharsets.UTF_8))).compact();

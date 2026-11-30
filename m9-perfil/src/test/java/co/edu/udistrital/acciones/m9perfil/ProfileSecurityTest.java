@@ -54,6 +54,19 @@ class ProfileSecurityTest {
             .andExpect(status().isForbidden());
     }
 
+    @Test void ambientCookiesSessionAndBasicCredentialsCannotAuthenticate() throws Exception {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        session.setAttribute("SPRING_SECURITY_CONTEXT", new org.springframework.security.core.context.SecurityContextImpl(
+            org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                "7", null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMINISTRADOR")))));
+        mvc.perform(get("/api/v1/profile/preferences").session(session)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/profile/preferences").cookie(new jakarta.servlet.http.Cookie("access_token", "ambient-token"),
+                new jakarta.servlet.http.Cookie("JSESSIONID", "ambient-session"))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/profile/preferences").header("Authorization", "Basic dXNlcjpwYXNz"))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(profiles,remote);
+    }
+
     private String token(long id,String issuer,List<String> roles,int seconds) {
         return Jwts.builder().subject(Long.toString(id)).issuer(issuer).claim("roles",roles).expiration(Date.from(Instant.now().plusSeconds(seconds)))
             .signWith(Keys.hmacShaKeyFor("profile-security-tests-at-least-thirty-two-bytes".getBytes(StandardCharsets.UTF_8))).compact();
