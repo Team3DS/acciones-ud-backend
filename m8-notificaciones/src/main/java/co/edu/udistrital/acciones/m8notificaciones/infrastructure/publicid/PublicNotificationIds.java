@@ -1,7 +1,11 @@
 package co.edu.udistrital.acciones.m8notificaciones.infrastructure.publicid;
 
 import co.edu.udistrital.acciones.m8notificaciones.application.service.NotificacionesService;
-import co.edu.udistrital.acciones.m8notificaciones.domain.*;
+import co.edu.udistrital.acciones.m8notificaciones.domain.AlertaPrecio;
+import co.edu.udistrital.acciones.m8notificaciones.domain.AvisoException;
+import co.edu.udistrital.acciones.m8notificaciones.domain.CondicionPrecio;
+import co.edu.udistrital.acciones.m8notificaciones.domain.Notificacion;
+import co.edu.udistrital.acciones.m8notificaciones.domain.TipoAviso;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 

@@ -2,7 +2,8 @@ package co.edu.udistrital.acciones.m3catalogomercados.infrastructure.config;
 
 import co.edu.udistrital.acciones.m3catalogomercados.infrastructure.security.CurrentAdministratorGuard;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.*;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
 public class AdminMvcConfiguration implements WebMvcConfigurer {

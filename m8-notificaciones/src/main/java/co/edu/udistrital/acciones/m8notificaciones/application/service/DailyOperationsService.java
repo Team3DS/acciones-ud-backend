@@ -1,7 +1,9 @@
 package co.edu.udistrital.acciones.m8notificaciones.application.service;
 
 import co.edu.udistrital.acciones.m8notificaciones.application.port.out.AvisosRepositoryPort;
-import co.edu.udistrital.acciones.m8notificaciones.domain.*;
+import co.edu.udistrital.acciones.m8notificaciones.domain.AvisoException;
+import co.edu.udistrital.acciones.m8notificaciones.domain.Canal;
+import co.edu.udistrital.acciones.m8notificaciones.domain.TipoAviso;
 import co.edu.udistrital.acciones.m8notificaciones.infrastructure.adapter.out.ReporteDiarioClient;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,7 +18,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
-import java.time.*;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 @Service
