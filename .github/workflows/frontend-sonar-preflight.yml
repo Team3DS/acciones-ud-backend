@@ -17,14 +17,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      FRONTEND_SHA: fd2cb312739bfe3956070e4ae25d3f8f2af2b459
+      FRONTEND_SHA: cc0ac37218c1e727b921297b01ca41da9433d1c9
       SONAR_PROJECT: Team3DS_acciones-ud-frontend
     steps:
       - name: Checkout the exact reviewed frontend commit
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: JamysonRolon/acciones-ud-frontend
-          ref: fd2cb312739bfe3956070e4ae25d3f8f2af2b459
+          ref: cc0ac37218c1e727b921297b01ca41da9433d1c9
           fetch-depth: 0
           persist-credentials: false
           path: frontend-source
@@ -99,7 +99,7 @@ jobs:
             -Dsonar.pullrequest.key=8
             -Dsonar.pullrequest.branch=review/vm-sync-20261130
             -Dsonar.pullrequest.base=main
-            -Dsonar.scm.revision=fd2cb312739bfe3956070e4ae25d3f8f2af2b459
+            -Dsonar.scm.revision=cc0ac37218c1e727b921297b01ca41da9433d1c9
             -Dproject.settings=${{ github.workspace }}/frontend-source/.sonarcloud.properties
             -Dsonar.sources=.
             -Dsonar.tests=tests
