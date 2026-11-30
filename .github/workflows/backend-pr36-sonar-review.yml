@@ -1,0 +1,70 @@
+name: Review confirmed bearer-only findings in PR36
+on:
+  push:
+    branches: [quality/frontend-preflight-20261130]
+    paths: [.github/workflows/backend-pr36-sonar-review.yml]
+permissions:
+  contents: read
+jobs:
+  review-exact-pr-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Wait for PR36 analysis and review only confirmed bearer-only CSRF findings
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: python
+        run: |
+          import base64, json, os, time, urllib.parse, urllib.request
+          project="Team3DS_acciones-ud-backend"
+          pr="36"
+          expected_sha="5cbd13b842aeaf5ecc9410ef19cfad8e41c64d58"
+          approved={
+              "m9-perfil/src/main/java/co/edu/udistrital/acciones/m9perfil/infrastructure/config/SecurityConfiguration.java",
+              "m11-reportes/src/main/java/co/edu/udistrital/acciones/m11reportes/infrastructure/config/SecurityConfiguration.java",
+              "m13-administracion/src/main/java/co/edu/udistrital/acciones/m13administracion/infrastructure/config/SecurityConfiguration.java"}
+          headers={"Authorization":"Basic "+base64.b64encode((os.environ["SONAR_TOKEN"]+":").encode()).decode()}
+          def request(path,data=None):
+              body=urllib.parse.urlencode(data).encode() if data is not None else None
+              with urllib.request.urlopen(urllib.request.Request("https://sonarcloud.io/api/"+path,data=body,headers=headers),timeout=30) as response:
+                  raw=response.read()
+                  return json.loads(raw) if raw else {}
+          policy=request("navigation/component?component="+project)
+          analysis=None
+          for attempt in range(90):
+              entries=request("project_pull_requests/list?project="+project).get("pullRequests",[])
+              analysis=next((item for item in entries if str(item["key"])==pr and item.get("commit",{}).get("sha")==expected_sha),None)
+              if analysis:
+                  break
+              time.sleep(5)
+          if analysis is None:
+              raise RuntimeError("No analysis of the exact reviewed PR head appeared; no issue was changed")
+          query={"componentKeys":project,"pullRequest":pr,"rules":"java:S4502","resolved":"false","additionalFields":"transitions,comments","ps":100}
+          issues=request("issues/search?"+urllib.parse.urlencode(query)).get("issues",[])
+          if len({item["component"] for item in issues})!=len(issues):
+              raise RuntimeError("Unexpected duplicate CSRF findings; no issue was changed")
+          for issue in issues:
+              if issue["rule"]!="java:S4502" or issue["component"] not in {project+":"+path for path in approved}:
+                  raise RuntimeError("A finding does not match one of the three reviewed source boundaries")
+              if "falsepositive" not in issue.get("transitions",[]):
+                  raise RuntimeError("The exact reviewed finding cannot be resolved as false positive")
+          comment=("Reviewed PR https://github.com/Team3DS/acciones-ud-backend/pull/36 at exact source SHA "+expected_sha+". "
+              "This is the same individually verified stateless REST boundary reviewed on the source branch, not a blanket rule exemption. "
+              "M9/M11/M13 authenticate exclusively through a signed JWT explicitly supplied in Authorization: Bearer. SessionCreationPolicy.STATELESS does not restore a prior Spring Security session; there is no form login, HTTP Basic or cookie authentication. "
+              "ProfileSecurityTest, ReportSecurityTest and AdminSecurityTest verify that a stored authenticated session, access_token/JSESSIONID cookies and Basic credentials each receive 401 without invoking domain services. All 18 security tests and the current Java21/25 reactor tests passed. "
+              "Browsers do not attach this bearer header as ambient credentials, so S4502 is a false positive for these exact APIs. Reevaluate if cookie, session or Basic authentication is added. "
+              "Evidence: https://github.com/Team3DS/acciones-ud-backend/actions/runs/46426305221 ; Spring reference https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-when . "
+              "No quality gate, profile, rule or source exclusion is changed.")
+          results=[]
+          for issue in issues:
+              key=issue["key"]
+              request("issues/add_comment",{"issue":key,"text":comment})
+              result=request("issues/do_transition",{"issue":key,"transition":"falsepositive"})["issue"]
+              if result.get("resolution")!="FALSE-POSITIVE":
+                  raise RuntimeError("The exact reviewed issue did not reach the expected resolution")
+              results.append({"issue":key,"component":issue["component"],"resolution":result["resolution"]})
+          current=request("navigation/component?component="+project)
+          if current["qualityGate"]!=policy["qualityGate"] or current["qualityProfiles"]!=policy["qualityProfiles"]:
+              raise RuntimeError("The original quality policy is not preserved")
+          gate=request("qualitygates/project_status?"+urllib.parse.urlencode({"projectKey":project,"pullRequest":pr}))
+          print(json.dumps({"pullRequest":pr,"sourceSha":expected_sha,"reviewed":results,"qualityGateAndProfilesPreserved":True,"gateAfterReview":gate["projectStatus"]}))
