@@ -1,0 +1,109 @@
+name: Frontend Sonar preflight
+
+on:
+  push:
+    branches: [sync/vm-20261130]
+    paths: [.github/workflows/frontend-sonar-preflight.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-sonar-preflight
+  cancel-in-progress: false
+
+jobs:
+  analyze-published-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FRONTEND_SHA: 3302f662c95fd53e07f860909b5176f82d330b07
+      SONAR_PROJECT: Team3DS_acciones-ud-frontend
+    steps:
+      - name: Checkout the exact reviewed frontend commit
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: JamysonRolon/acciones-ud-frontend
+          ref: 3302f662c95fd53e07f860909b5176f82d330b07
+          fetch-depth: 0
+          persist-credentials: false
+          path: frontend-source
+
+      - name: Capture project policy and temporarily select CI analysis
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: python
+        run: |
+          import base64, json, os, pathlib, urllib.parse, urllib.request
+          project = os.environ["SONAR_PROJECT"]
+          token = os.environ["SONAR_TOKEN"]
+          headers = {"Authorization": "Basic " + base64.b64encode((token + ":").encode()).decode()}
+          def request(path, data=None):
+              body = urllib.parse.urlencode(data).encode() if data is not None else None
+              with urllib.request.urlopen(urllib.request.Request("https://sonarcloud.io/api/" + path, data=body, headers=headers), timeout=30) as response:
+                  raw = response.read()
+                  return json.loads(raw) if raw else {}
+          navigation = request("navigation/component?component=" + project)
+          tasks = request("ce/activity?component=" + project + "&status=PENDING,IN_PROGRESS&ps=1")
+          if tasks.get("tasks"):
+              raise RuntimeError("The project already has an analysis in progress; no setting was changed")
+          state = {"project": project, "originalAutomatic": navigation["autoscanEnabled"], "gate": navigation["qualityGate"], "profiles": navigation["qualityProfiles"], "attempted": False, "sourceCommit": os.environ["FRONTEND_SHA"]}
+          state_path = pathlib.Path("sonar-method-state.json")
+          state_path.write_text(json.dumps(state), encoding="utf-8")
+          if state["originalAutomatic"]:
+              state["attempted"] = True
+              state_path.write_text(json.dumps(state), encoding="utf-8")
+              request("autoscan/activation", {"projectKey": project, "enable": "false"})
+          current = request("navigation/component?component=" + project)
+          if current["autoscanEnabled"]:
+              raise RuntimeError("CI analysis was not enabled")
+          print(json.dumps({"project": project, "sourceCommit": state["sourceCommit"], "originalAutomatic": state["originalAutomatic"], "temporaryCiAnalysis": True, "qualityGate": state["gate"]["name"]}))
+
+      - name: Analyze the frontend branch and wait for its existing quality gate
+        uses: SonarSource/sonarqube-scan-action@2f77a1ec69fb1d595b06f35ab27e97605bdef703
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          projectBaseDir: frontend-source
+          args: >
+            -Dsonar.organization=team3ds
+            -Dsonar.projectKey=Team3DS_acciones-ud-frontend
+            -Dsonar.branch.name=review/vm-sync-20261130
+            -Dsonar.scm.revision=3302f662c95fd53e07f860909b5176f82d330b07
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+      - name: Restore the original analysis method and verify policy preservation
+        if: always()
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: python
+        run: |
+          import base64, json, os, pathlib, time, urllib.parse, urllib.request
+          state_path = pathlib.Path("sonar-method-state.json")
+          if not state_path.exists():
+              print("No project setting was captured or changed")
+              raise SystemExit(0)
+          state = json.loads(state_path.read_text(encoding="utf-8"))
+          project = state["project"]
+          headers = {"Authorization": "Basic " + base64.b64encode((os.environ["SONAR_TOKEN"] + ":").encode()).decode()}
+          def request(path, data=None):
+              body = urllib.parse.urlencode(data).encode() if data is not None else None
+              with urllib.request.urlopen(urllib.request.Request("https://sonarcloud.io/api/" + path, data=body, headers=headers), timeout=30) as response:
+                  raw = response.read()
+                  return json.loads(raw) if raw else {}
+          if state["attempted"]:
+              for attempt in range(30):
+                  if not request("ce/activity?component=" + project + "&status=PENDING,IN_PROGRESS&ps=1").get("tasks"):
+                      break
+                  time.sleep(10)
+              request("autoscan/activation", {"projectKey": project, "enable": str(state["originalAutomatic"]).lower()})
+          current = request("navigation/component?component=" + project)
+          preserved = current["qualityGate"] == state["gate"] and current["qualityProfiles"] == state["profiles"]
+          restored = current["autoscanEnabled"] == state["originalAutomatic"]
+          print(json.dumps({"project": project, "originalAnalysisMethodRestored": restored, "qualityGateAndProfilesPreserved": preserved, "sourceCommit": state["sourceCommit"]}))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+              output.write("Frontend source: `" + state["sourceCommit"] + "`. Original analysis method restored: " + str(restored) + ". Existing quality gate and profiles preserved: " + str(preserved) + ".\n")
+          if not restored or not preserved:
+              raise RuntimeError("Project restoration or policy preservation could not be verified")
