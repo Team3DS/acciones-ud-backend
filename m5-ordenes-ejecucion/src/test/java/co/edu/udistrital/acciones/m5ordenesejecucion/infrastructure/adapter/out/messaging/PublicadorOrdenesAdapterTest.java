@@ -1,5 +1,9 @@
 package co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.adapter.out.messaging;
 
+import co.edu.udistrital.acciones.m5ordenesejecucion.testing.PublicOrderIdsFixture;
+import co.edu.udistrital.acciones.m5ordenesejecucion.infrastructure.publicid.PublicOrderIds;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -10,6 +14,7 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,7 +39,7 @@ class PublicadorOrdenesAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new PublicadorOrdenesAdapter(rabbitTemplate);
+        adapter = new PublicadorOrdenesAdapter(rabbitTemplate, PublicOrderIdsFixture.aliases());
     }
 
     @SuppressWarnings("unchecked")
@@ -73,6 +78,26 @@ class PublicadorOrdenesAdapterTest {
         assertEquals("BUY", payload.get("side"));
         assertEquals(100, payload.get("qty"));
         assertEquals("MARKET", payload.get("type"));
+    }
+
+    @Test
+    void conservaElEventoInternoYAgregaLaReferenciaPublicaPersistida() {
+        JdbcTemplate sql = mock(JdbcTemplate.class);
+        UUID publicId = UUID.fromString("01951c77-2e20-7000-8000-00000000002a");
+        when(sql.queryForObject("SELECT public_id FROM orden WHERE id=?", UUID.class, 42L))
+                .thenReturn(publicId);
+        adapter = new PublicadorOrdenesAdapter(rabbitTemplate, new PublicOrderIds(sql, new ObjectMapper()));
+        UUID eventId = UUID.randomUUID();
+
+        adapter.publicarOrdenCreada(eventId, 42L, 10L, "AAPL", "COMPRA", 2, "MARKET");
+
+        Map<String, Object> sobre = sobreEnviado("m5.orden.creada");
+        verificarSobre(sobre, eventId, "m5.orden.creada", "42");
+        Map<String, Object> body = payload(sobre);
+        assertEquals("42", body.get("orderId"));
+        assertEquals(10L, body.get("userId"));
+        assertEquals(publicId.toString(), body.get("orderPublicId"));
+        verify(sql).queryForObject("SELECT public_id FROM orden WHERE id=?", UUID.class, 42L);
     }
 
     @Test
