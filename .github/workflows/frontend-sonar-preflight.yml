@@ -17,14 +17,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      FRONTEND_SHA: 3c293834abc6846431f5e4ceaf3fd3c3b1045e1d
+      FRONTEND_SHA: fd2cb312739bfe3956070e4ae25d3f8f2af2b459
       SONAR_PROJECT: Team3DS_acciones-ud-frontend
     steps:
       - name: Checkout the exact reviewed frontend commit
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: JamysonRolon/acciones-ud-frontend
-          ref: 3c293834abc6846431f5e4ceaf3fd3c3b1045e1d
+          ref: fd2cb312739bfe3956070e4ae25d3f8f2af2b459
           fetch-depth: 0
           persist-credentials: false
           path: frontend-source
@@ -79,7 +79,7 @@ jobs:
           print(json.dumps({"project": project, "sourceCommit": state["sourceCommit"], "originalAutomatic": state["originalAutomatic"], "temporaryCiAnalysis": True, "qualityGate": state["gate"]["name"]}))
 
       - name: Analyze the frontend branch and wait for its existing quality gate
-        uses: SonarSource/sonarqube-scan-action@2f77a1ec69fb1d595b06f35ab27e97605bdef703
+        uses: SonarSource/sonarqube-scan-action@fd88b7d7ccbaefd23d8f36f73b59db7a3d246602
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
@@ -89,8 +89,11 @@ jobs:
             -Dsonar.organization=team3ds
             -Dsonar.projectKey=Team3DS_acciones-ud-frontend
             -Dsonar.branch.name=review/vm-sync-20261130
-            -Dsonar.scm.revision=3c293834abc6846431f5e4ceaf3fd3c3b1045e1d
-            -Dproject.settings=.sonarcloud.properties
+            -Dsonar.scm.revision=fd2cb312739bfe3956070e4ae25d3f8f2af2b459
+            -Dproject.settings=${{ github.workspace }}/frontend-source/.sonarcloud.properties
+            -Dsonar.sources=.
+            -Dsonar.tests=tests
+            -Dsonar.test.inclusions=tests/**/*
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
