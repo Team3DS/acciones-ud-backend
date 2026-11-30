@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -59,7 +60,11 @@ class M6OutboxIntegrationTest extends AbstractIntegrationTest {
         amqpAdmin.declareBinding(BindingBuilder.bind(destino).to(accionesExchange).with("m6.#"));
         try {
             long userId = 6101L;
-            String correlacion = "corr-outbox-6101";
+            String correlacion = "corr-outbox-" + UUID.randomUUID();
+            MessageProperties propiedadesAjenas = new MessageProperties();
+            propiedadesAjenas.setMessageId(UUID.randomUUID().toString());
+            propiedadesAjenas.setHeader(CorrelationIdFilter.HEADER, "corr-otra-operacion");
+            rabbitTemplate.send("", cola, new Message("{}".getBytes(StandardCharsets.UTF_8), propiedadesAjenas));
             String token = TokenTestFactory.coordinador(userId);
             HttpHeaders cabeceras = cabeceras(token);
             cabeceras.set(CorrelationIdFilter.HEADER, correlacion);
@@ -69,7 +74,9 @@ class M6OutboxIntegrationTest extends AbstractIntegrationTest {
                     Map.class);
             assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.OK);
 
-            Message mensaje = rabbitTemplate.receive(cola, 20_000);
+            Message mensaje = await().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofMillis(50))
+                    .until(() -> rabbitTemplate.receive(cola), recibido -> recibido != null
+                            && correlacion.equals(recibido.getMessageProperties().getHeader(CorrelationIdFilter.HEADER)));
             assertThat(mensaje).isNotNull();
             assertThat(mensaje.getMessageProperties().getReceivedRoutingKey())
                     .isEqualTo(RoutingKeys.POSICIONES_ACTUALIZADAS);
