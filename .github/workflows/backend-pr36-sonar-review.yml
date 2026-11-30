@@ -10,12 +10,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - name: Checkout the exact reviewed backend head
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5cbd13b842aeaf5ecc9410ef19cfad8e41c64d58
+          fetch-depth: 0
+          persist-credentials: false
+          path: backend-source
       - name: Wait for PR36 analysis and review only confirmed bearer-only CSRF findings
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         shell: python
         run: |
-          import base64, json, os, time, urllib.parse, urllib.request
+          import base64, json, os, subprocess, time, urllib.parse, urllib.request
           project="Team3DS_acciones-ud-backend"
           pr="36"
           expected_sha="5cbd13b842aeaf5ecc9410ef19cfad8e41c64d58"
@@ -29,11 +36,27 @@ jobs:
               with urllib.request.urlopen(urllib.request.Request("https://sonarcloud.io/api/"+path,data=body,headers=headers),timeout=30) as response:
                   raw=response.read()
                   return json.loads(raw) if raw else {}
+          def github(path):
+              query=urllib.request.Request("https://api.github.com/repos/Team3DS/acciones-ud-backend/"+path,
+                  headers={"Accept":"application/vnd.github+json","User-Agent":"Soltech-reviewed-source"})
+              with urllib.request.urlopen(query,timeout=30) as response:
+                  return json.load(response)
+          expected_base="0cca92975e1784fe521c7ede0899888577dffb52"
+          pull=github("pulls/36")
+          if pull["head"]["sha"]!=expected_sha or pull["base"]["sha"]!=expected_base:
+              raise RuntimeError("The official PR head or base differs from the reviewed source")
+          subprocess.run(["git","merge-base","--is-ancestor",expected_base,expected_sha],cwd="backend-source",check=True)
+          tree=subprocess.check_output(["git","rev-parse","HEAD^{tree}"],cwd="backend-source",text=True).strip()
+          merge_sha=pull["merge_commit_sha"]
+          merge=github("git/commits/"+merge_sha)
+          if merge["tree"]["sha"]!=tree or {parent["sha"] for parent in merge["parents"]}!={expected_base,expected_sha}:
+              raise RuntimeError("The official PR merge does not have the exact reviewed source tree and parents")
+          accepted_revisions={expected_sha,merge_sha}
           policy=request("navigation/component?component="+project)
           analysis=None
           for attempt in range(90):
               entries=request("project_pull_requests/list?project="+project).get("pullRequests",[])
-              analysis=next((item for item in entries if str(item["key"])==pr and item.get("commit",{}).get("sha")==expected_sha),None)
+              analysis=next((item for item in entries if str(item["key"])==pr and item.get("commit",{}).get("sha") in accepted_revisions),None)
               if analysis:
                   break
               time.sleep(5)
@@ -48,6 +71,9 @@ jobs:
                   raise RuntimeError("A finding does not match one of the three reviewed source boundaries")
               if "falsepositive" not in issue.get("transitions",[]):
                   raise RuntimeError("The exact reviewed finding cannot be resolved as false positive")
+          latest_pull=github("pulls/36")
+          if latest_pull["head"]["sha"]!=expected_sha or latest_pull["base"]["sha"]!=expected_base or latest_pull["merge_commit_sha"]!=merge_sha:
+              raise RuntimeError("The official PR changed while waiting; no issue was changed")
           comment=("Reviewed PR https://github.com/Team3DS/acciones-ud-backend/pull/36 at exact source SHA "+expected_sha+". "
               "This is the same individually verified stateless REST boundary reviewed on the source branch, not a blanket rule exemption. "
               "M9/M11/M13 authenticate exclusively through a signed JWT explicitly supplied in Authorization: Bearer. SessionCreationPolicy.STATELESS does not restore a prior Spring Security session; there is no form login, HTTP Basic or cookie authentication. "
@@ -67,4 +93,4 @@ jobs:
           if current["qualityGate"]!=policy["qualityGate"] or current["qualityProfiles"]!=policy["qualityProfiles"]:
               raise RuntimeError("The original quality policy is not preserved")
           gate=request("qualitygates/project_status?"+urllib.parse.urlencode({"projectKey":project,"pullRequest":pr}))
-          print(json.dumps({"pullRequest":pr,"sourceSha":expected_sha,"reviewed":results,"qualityGateAndProfilesPreserved":True,"gateAfterReview":gate["projectStatus"]}))
+          print(json.dumps({"pullRequest":pr,"sourceSha":expected_sha,"observedAnalysisRevision":analysis["commit"]["sha"],"officialMergeSha":merge_sha,"sourceTreeEqual":True,"baseIsAncestor":True,"reviewed":results,"qualityGateAndProfilesPreserved":True,"gateAfterReview":gate["projectStatus"]}))
