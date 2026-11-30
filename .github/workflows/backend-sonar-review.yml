@@ -29,14 +29,13 @@ jobs:
                   return json.loads(raw) if raw else {}
           reviewed=[]
           for key,path in findings.items():
-              result=request("issues/search?"+urllib.parse.urlencode({"issues":key,"componentKeys":project,"branch":branch}))
+              result=request("issues/search?"+urllib.parse.urlencode({"issues":key,"componentKeys":project,"branch":branch,"additionalFields":"transitions"}))
               if len(result.get("issues",[]))!=1:
                   raise RuntimeError("The exact reviewed issue is not available: "+key)
               issue=result["issues"][0]
               if issue["rule"]!="java:S4502" or issue["component"]!=project+":"+path:
                   raise RuntimeError("Issue identity does not match the reviewed source boundary")
-              transitions=request("issues/transitions?"+urllib.parse.urlencode({"issue":key}))
-              if "falsepositive" not in [entry["key"] for entry in transitions.get("transitions",[])]:
+              if "falsepositive" not in issue.get("transitions",[]):
                   raise RuntimeError("The exact reviewed issue cannot be resolved as false positive: "+key)
               reviewed.append((key,path))
           comment=("Reviewed the exact stateless REST security boundary, not a blanket rule exemption. "
